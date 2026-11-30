@@ -15,8 +15,14 @@ import android.view.MotionEvent
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
 import android.view.accessibility.AccessibilityEvent
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
 import com.maitre.island.ADJUST_MAX_DP
 import com.maitre.island.Prefs
@@ -31,8 +37,11 @@ import com.maitre.island.messages.MessageRepository
 import com.maitre.island.ui.Island
 import com.maitre.island.ui.IslandMode
 import com.maitre.island.ui.IslandTheme
+import com.maitre.island.ui.EXPANDED_WINDOW_H_DP
+import com.maitre.island.ui.EXPANDED_WINDOW_W_DP
 import com.maitre.island.ui.PILL_HEIGHT_DP
 import com.maitre.island.ui.PILL_PADDING_DP
+import com.maitre.island.ui.PILL_WIDE_DP
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -61,6 +70,12 @@ class IslandService : AccessibilityService() {
     private var systemEvents: SystemEvents? = null
 
     /** Déplacement en cours avec le doigt (pixels), pas encore enregistré. */
+    private var bigWindow = false
+    private var windowMode = IslandMode.Collapsed
+
+    /** Hauteur à laisser libre en haut de l'île ouverte pour ne pas cacher le texte sous la caméra. */
+    private val cameraClearDp = MutableStateFlow(28f)
+
     private var dragDx = 0f
     private var dragDy = 0f
 
@@ -69,6 +84,7 @@ class IslandService : AccessibilityService() {
         wm = getSystemService(WindowManager::class.java)
         showIsland()
         scope.launch { Prefs.adjust.collect { placeIsland() } }
+        watchWindowSize()
         watchMessages()
         watchLive()
         systemEvents = SystemEvents(this).also { it.start() }
@@ -96,8 +112,8 @@ class IslandService : AccessibilityService() {
 
     private fun showIsland() {
         islandParams = LayoutParams(
-            LayoutParams.WRAP_CONTENT,
-            LayoutParams.WRAP_CONTENT,
+            0,
+            0,
             LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             LayoutParams.FLAG_NOT_FOCUSABLE or
                 LayoutParams.FLAG_NOT_TOUCH_MODAL or
@@ -106,7 +122,8 @@ class IslandService : AccessibilityService() {
                 LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
         ).apply {
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            // Position absolue (x, y depuis le coin haut gauche) : rien ne dépend de la taille du contenu.
+            gravity = Gravity.TOP or Gravity.START
             layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         }
 
@@ -119,7 +136,19 @@ class IslandService : AccessibilityService() {
                 val adjust by Prefs.adjust.collectAsState()
                 val live by LiveRepository.current.collectAsState()
                 val alert by LiveRepository.alert.collectAsState()
+                val camClear by cameraClearDp.collectAsState()
+                val expanded = m != IslandMode.Collapsed
                 IslandTheme {
+                  // La fenêtre est plus grande que l'île : l'île est centrée en haut,
+                  // et toucher la zone vide autour la referme.
+                  Box(
+                    Modifier
+                        .fillMaxSize()
+                        .pointerInput(expanded) {
+                            if (expanded) detectTapGestures { mode.value = IslandMode.Collapsed }
+                        },
+                    contentAlignment = Alignment.TopCenter,
+                  ) {
                     Island(
                         mode = m,
                         media = media,
@@ -133,7 +162,9 @@ class IslandService : AccessibilityService() {
                         live = live,
                         alert = alert,
                         onLiveTap = ::onLiveTap,
+                        cameraClearDp = camClear,
                     )
+                  }
                 }
             }
             // Toucher en dehors de l'île = la refermer.
@@ -151,17 +182,59 @@ class IslandService : AccessibilityService() {
 
     /**
      * Centre la pilule sur la caméra, puis ajoute la retouche de l'utilisateur.
-     * La fenêtre est centrée horizontalement : x = écart par rapport au milieu de l'écran.
+     *
+     * La fenêtre a une taille FIXE (petite quand l'île est repliée, grande quand elle est ouverte) :
+     * l'animation se fait à l'intérieur, sans redimensionner la fenêtre à chaque image
+     * (c'est ce qui faisait clignoter l'île et la décalait sur le côté).
      */
     private fun placeIsland(apply: Boolean = true) {
         val spot = CameraSpot.find(this)
         val adj = Prefs.adjust.value
-        val density = resources.displayMetrics.density
+        val d = resources.displayMetrics.density
+        val w: Float
+        val h: Float
+        if (bigWindow) {
+            w = EXPANDED_WINDOW_W_DP * d
+            val tall = windowMode == IslandMode.Media || windowMode == IslandMode.Live
+            h = (if (tall) EXPANDED_WINDOW_H_DP else EXPANDED_WINDOW_H_DP / 2f) * adj.scale.coerceAtLeast(1f) * d
+        } else {
+            w = (PILL_WIDE_DP * adj.scale + 2 * PILL_PADDING_DP) * d
+            h = (PILL_HEIGHT_DP * adj.scale + 2 * PILL_PADDING_DP) * d
+        }
+        islandParams.width = w.roundToInt()
+        islandParams.height = h.roundToInt()
         // Centre de la pilule (repliée) depuis le haut de notre fenêtre.
-        val pillCenter = (PILL_PADDING_DP + PILL_HEIGHT_DP / 2f * adj.scale) * density
-        islandParams.x = (spot.centerX - spot.screenWidth / 2f + adj.xDp * density + dragDx).roundToInt()
-        islandParams.y = (spot.centerY - pillCenter + adj.yDp * density + dragDy).roundToInt()
+        val pillCenter = (PILL_PADDING_DP + PILL_HEIGHT_DP / 2f * adj.scale) * d
+        islandParams.x = (spot.centerX - w / 2f + adj.xDp * d + dragDx).roundToInt()
+        islandParams.y = (spot.centerY - pillCenter + adj.yDp * d + dragDy).roundToInt()
+        // Île ouverte : le contenu commence sous le trou de la caméra (+ 4 dp de marge).
+        // Bas du trou, en dp depuis le haut de l'île (si l'île a été descendue, la caméra est plus haut).
+        val holeBottom = PILL_HEIGHT_DP / 2f * adj.scale - adj.yDp + spot.holeHeight / 2f / d
+        cameraClearDp.value = (holeBottom + 4f).coerceIn(PILL_HEIGHT_DP * adj.scale * 0.6f, 80f)
         if (apply) refreshLayout()
+    }
+
+    /** Agrandit la fenêtre AVANT l'ouverture, et ne la rétrécit qu'APRÈS la fermeture animée. */
+    private fun watchWindowSize() {
+        var shrinkJob: Job? = null
+        scope.launch {
+            mode.collect { m ->
+                shrinkJob?.cancel()
+                if (m != IslandMode.Collapsed) {
+                    if (!bigWindow || windowMode != m) {
+                        bigWindow = true
+                        windowMode = m
+                        placeIsland()
+                    }
+                } else if (bigWindow) {
+                    shrinkJob = launch {
+                        delay(WINDOW_SHRINK_DELAY_MS)
+                        bigWindow = false
+                        placeIsland()
+                    }
+                }
+            }
+        }
     }
 
     /** Appui long + glisser sur la pilule : dx/dy = déplacement total du doigt depuis le début. */
@@ -308,6 +381,7 @@ class IslandService : AccessibilityService() {
 
     private companion object {
         const val MESSAGE_SHOW_MS = 6000L
+        const val WINDOW_SHRINK_DELAY_MS = 500L
         const val ALERT_SHOW_MS = 3500L
     }
 }

@@ -14,6 +14,8 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -87,6 +89,11 @@ enum class IslandMode { Collapsed, Media, Message, Live, Alert }
 /** Taille de la pilule repliée (à 100 %) et marge autour : sert aussi à la centrer sur la caméra. */
 const val PILL_HEIGHT_DP = 36f
 const val PILL_PADDING_DP = 6f
+/** Largeur de la pilule « large » (musique, activité en direct) à 100 %. */
+const val PILL_WIDE_DP = 196f
+/** Taille de la fenêtre quand l'île est ouverte (panneaux de 344 dp + ombre). */
+const val EXPANDED_WINDOW_W_DP = 380f
+const val EXPANDED_WINDOW_H_DP = 340f
 
 val Accent = Color(0xFFD97757)
 private val Muted = Color(0xFF9A9A9A)
@@ -111,6 +118,7 @@ fun Island(
     live: LiveActivity? = null,
     alert: IslandAlert? = null,
     onLiveTap: (LiveActivity, LiveTap) -> Unit = { _, _ -> },
+    cameraClearDp: Float = 28f,
 ) {
     val expanded = mode != IslandMode.Collapsed
     val corner by animateDpAsState(if (expanded) 32.dp else (PILL_HEIGHT_DP * scale / 2f).dp, label = "corner")
@@ -122,8 +130,13 @@ fun Island(
             .shadow(if (expanded) 16.dp else 0.dp, shape)
             .clip(shape)
             .background(Color.Black)
-            .animateContentSize(spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow))
+            // Toucher l'île elle-même ne la referme pas (seulement la zone vide autour).
+            .pointerInput(Unit) { detectTapGestures { } }
+            .animateContentSize(spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow))
     ) {
+      Column {
+        // Île ouverte : on laisse le trou de la caméra au-dessus du contenu.
+        if (expanded) Spacer(Modifier.height((cameraClearDp - 12f).coerceAtLeast(0f).dp))
         when (mode) {
             IslandMode.Collapsed -> CollapsedPill(
                 media = media,
@@ -168,6 +181,7 @@ fun Island(
                 CollapsedPill(media, scale, onTap = {}, onDrag = onDrag, onDragEnd = onDragEnd)
             }
         }
+      }
     }
 }
 
@@ -197,7 +211,7 @@ private fun CollapsedPill(
     Row(
         Modifier
             .height((PILL_HEIGHT_DP * scale).dp)
-            .width(((if (wide) 196f else 112f) * scale).dp)
+            .width(((if (wide) PILL_WIDE_DP else 112f) * scale).dp)
             .pointerInteropFilter { ev ->
                 when (ev.actionMasked) {
                     MotionEvent.ACTION_DOWN -> gesture.down(ev)
