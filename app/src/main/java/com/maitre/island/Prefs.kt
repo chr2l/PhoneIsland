@@ -6,8 +6,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 /** Décalage manuel maximum de la pilule, dans chaque direction. */
 const val ADJUST_MAX_DP = 60
 
+/** Taille par défaut de l'île (toute l'île, ouverte ou fermée). */
+const val DEFAULT_SIZE_PCT = 85
+
 /** Retouche manuelle de la pilule, par-dessus le placement automatique sur la caméra. */
-data class PillAdjust(val xDp: Int = 0, val yDp: Int = 0, val sizePct: Int = 100) {
+data class PillAdjust(val xDp: Int = 0, val yDp: Int = 0, val sizePct: Int = DEFAULT_SIZE_PCT) {
     val scale: Float get() = sizePct / 100f
 }
 
@@ -20,7 +23,7 @@ object Prefs {
 
     fun load(c: Context) {
         val p = sp(c)
-        adjust.value = PillAdjust(p.getInt("pill_x_dp", 0), p.getInt("pill_y_dp", 0), p.getInt("pill_size_pct", 100))
+        adjust.value = PillAdjust(p.getInt("pill_x_dp", 0), p.getInt("pill_y_dp", 0), p.getInt("island_size_pct", DEFAULT_SIZE_PCT))
     }
 
     fun setAdjust(c: Context, a: PillAdjust) {
@@ -28,7 +31,8 @@ object Prefs {
         sp(c).edit()
             .putInt("pill_x_dp", a.xDp)
             .putInt("pill_y_dp", a.yDp)
-            .putInt("pill_size_pct", a.sizePct)
+            .putInt("island_size_pct", a.sizePct)
+            .remove("pill_size_pct")
             .remove("offset_dp").remove("api_key").remove("model") // anciens réglages
             .apply()
     }

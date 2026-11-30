@@ -218,7 +218,7 @@ private fun PositionSection(tick: Int) {
         AdjustSlider("Haut / bas", adjust.yDp, -ADJUST_MAX_DP..ADJUST_MAX_DP, "dp") {
             Prefs.setAdjust(ctx, adjust.copy(yDp = it))
         }
-        AdjustSlider("Taille", adjust.sizePct, 70..150, "%") {
+        AdjustSlider("Taille de l'île", adjust.sizePct, 60..130, "%") {
             Prefs.setAdjust(ctx, adjust.copy(sizePct = it))
         }
         if (adjust != PillAdjust()) {
