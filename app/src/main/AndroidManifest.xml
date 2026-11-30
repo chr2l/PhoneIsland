@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Nom et batterie des écouteurs Bluetooth (demandé dans l'appli) -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Décrocher / raccrocher depuis l'île si l'appli Téléphone ne fournit pas ses boutons -->
+    <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
+
     <!-- Pour savoir quelles messageries sont installées (nom + icône) -->
     <queries>
         <package android:name="com.google.android.apps.messaging" />

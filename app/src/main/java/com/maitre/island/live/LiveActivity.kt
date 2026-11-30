@@ -1,0 +1,111 @@
+package com.maitre.island.live
+
+import android.app.PendingIntent
+import android.graphics.Bitmap
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+/** Types d'activités « en direct » lues dans les notifications. */
+enum class LiveKind { Call, Alarm, Navigation, Timer, Ride, Stopwatch, Download }
+
+/** Un bouton repris de la notification (Répéter, Arrêter, Annuler…). */
+data class LiveAction(val label: String, val intent: PendingIntent)
+
+/** Une activité en cours, affichée dans la pilule tant que la notification existe. */
+data class LiveActivity(
+    val key: String,
+    val kind: LiveKind,
+    val packageName: String,
+    val title: String,
+    val text: String,
+    /** Texte court pour la pilule repliée (distance, temps d'arrivée…). */
+    val short: String = "",
+    /** Photo du contact, flèche de direction Maps… */
+    val image: Bitmap? = null,
+    /** Heure (System.currentTimeMillis) de départ d'un chrono, ou de fin d'un compte à rebours. */
+    val chronoBase: Long? = null,
+    val countDown: Boolean = false,
+    /** 0..1, ou -1 si la progression est inconnue (téléchargement qui démarre). */
+    val progress: Float? = null,
+    /** Appel entrant qui sonne, ou alarme qui sonne : l'île s'ouvre toute seule. */
+    val ringing: Boolean = false,
+    val answer: PendingIntent? = null,
+    val decline: PendingIntent? = null,
+    val actions: List<LiveAction> = emptyList(),
+    val open: PendingIntent? = null,
+)
+
+/** Petites animations passagères (quelques secondes). */
+enum class AlertKind { Charging, Bluetooth, Ringer }
+
+data class IslandAlert(
+    val id: Long,
+    val kind: AlertKind,
+    val title: String,
+    val text: String = "",
+    /** Pourcentage de batterie (téléphone ou écouteurs), si connu. */
+    val level: Int? = null,
+    /** Pour le mode sonnerie : 0 silencieux, 1 vibreur, 2 sonnerie (valeurs d'AudioManager). */
+    val ringerMode: Int = 2,
+    /** Identifiant de l'appareil Bluetooth, pour mettre à jour sa batterie. */
+    val device: String? = null,
+)
+
+/** Activités en cours + alerte passagère, alimentées par les notifications et le système. */
+object LiveRepository {
+    private val all = LinkedHashMap<String, LiveActivity>()
+
+    private val _current = MutableStateFlow<LiveActivity?>(null)
+    /** L'activité la plus importante du moment (appel > alarme > Maps > minuteur > VTC > chrono > téléchargement). */
+    val current: StateFlow<LiveActivity?> = _current
+
+    private val _alert = MutableStateFlow<IslandAlert?>(null)
+    val alert: StateFlow<IslandAlert?> = _alert
+
+    private var nextAlertId = 0L
+
+    @Synchronized
+    fun put(a: LiveActivity) {
+        all[a.key] = a
+        pick()
+    }
+
+    @Synchronized
+    fun remove(key: String) {
+        if (all.remove(key) != null) pick()
+    }
+
+    @Synchronized
+    fun clear() {
+        all.clear()
+        pick()
+    }
+
+    private fun pick() {
+        _current.value = all.values.minWithOrNull(
+            compareBy<LiveActivity>({ if (it.ringing) 0 else 1 }, { it.kind.ordinal })
+        )
+    }
+
+    fun showAlert(a: IslandAlert) {
+        _alert.value = a.copy(id = ++nextAlertId)
+    }
+
+    /** Met à jour l'alerte affichée sans relancer son minuteur (batterie des écouteurs reçue après coup). */
+    fun updateAlert(transform: (IslandAlert) -> IslandAlert?) {
+        val cur = _alert.value ?: return
+        transform(cur)?.let { _alert.value = it.copy(id = cur.id) }
+    }
+
+    fun dismissAlert(id: Long) {
+        if (_alert.value?.id == id) _alert.value = null
+    }
+}
+
+/** Ce que l'utilisateur touche dans le panneau d'une activité. */
+sealed interface LiveTap {
+    data object Open : LiveTap
+    data object Answer : LiveTap
+    data object Decline : LiveTap
+    data class Action(val action: LiveAction) : LiveTap
+}
