@@ -27,6 +27,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -38,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -54,6 +57,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.graphics.drawable.toBitmap
+import com.maitre.island.update.UpdateState
+import com.maitre.island.update.Updater
+import kotlinx.coroutines.launch
 import com.maitre.island.messages.MessageSource
 import com.maitre.island.messages.MessageSources
 import com.maitre.island.Prefs
@@ -129,6 +135,8 @@ private fun SetupScreen(tick: Int) {
             }) { Text("Infos de l'appli") }
         }
 
+        UpdateSection(tick)
+
         PositionSection(tick)
 
         MessagesSection(tick)
@@ -146,6 +154,39 @@ private fun SetupScreen(tick: Int) {
             )
         }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun UpdateSection(tick: Int) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val state by Updater.state.collectAsState()
+    val canInstall = remember(tick) { Updater.canInstall(ctx) }
+    val version = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "?" }
+
+    Section("Mise à jour") {
+        Text("Version installée : $version", color = Muted, fontSize = 14.sp)
+        when (val s = state) {
+            is UpdateState.Downloading -> Text("Téléchargement… ${s.percent} %", color = Color.White, fontSize = 14.sp)
+            UpdateState.Installing -> Text("Confirme l'installation dans la fenêtre d'Android.", color = Color.White, fontSize = 14.sp)
+            is UpdateState.Error -> Text("Échec : ${s.message}", color = Color(0xFFFF7A7A), fontSize = 14.sp)
+            UpdateState.Idle -> Unit
+        }
+        if (!canInstall) {
+            Text(
+                "La première fois, autorise Island à installer des applis, puis reviens ici.",
+                color = Muted, fontSize = 14.sp,
+            )
+            OutlinedButton(onClick = { Updater.openInstallPermission(ctx) }) { Text("Autoriser") }
+        } else {
+            val busy = state is UpdateState.Downloading
+            Button(
+                onClick = { scope.launch { Updater.update(ctx) } },
+                enabled = !busy,
+                colors = ButtonDefaults.buttonColors(containerColor = Accent),
+            ) { Text("Mettre à jour") }
+        }
     }
 }
 
