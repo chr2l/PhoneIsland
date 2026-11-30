@@ -9,6 +9,7 @@ Une pilule noire qui entoure la caméra frontale et s'ouvre en panneau, comme su
 | **Pilule autour de la caméra** | Overlay d'un service d'accessibilité (`TYPE_ACCESSIBILITY_OVERLAY`). Se place **toute seule** sur la caméra grâce à l'encoche déclarée par le téléphone (`DisplayCutout`, tous modèles), sinon au milieu de la barre d'état. Retouche : appui long + glisser sur la pilule, ou curseurs gauche/droite, haut/bas, taille (bouton pour revenir à l'automatique). |
 | **Média** | Pochette + égaliseur animé dans la pilule. Touche : panneau avec titre, artiste, barre de progression (déplaçable), précédent / lecture-pause / suivant. Touche la pochette pour ouvrir l'appli (Spotify, YouTube, Deezer…). |
 | **Aperçu des messages** | Un message arrive (SMS, WhatsApp, Messenger, Gmail, Instagram, Telegram, Signal…) : l'île s'élargit 6 s avec la photo du contact, l'icône de l'appli, l'expéditeur et le début du texte. Touche pour ouvrir la conversation. Chaque appli s'active ou se désactive dans l'écran de l'appli (section 5). Texte masqué si le téléphone est verrouillé (réglable). Respecte « Ne pas déranger ». |
+| **Activités en direct** | Appel entrant (Décrocher / Refuser) puis durée de l'appel, minuteur et chrono de l'Horloge, alarme qui sonne (Répéter / Arrêter), navigation Maps / Waze (direction + distance), Uber / Deliveroo / Bolt (temps d'arrivée), téléchargements (progression). Lu depuis les notifications. Petites animations : charge (batterie + %), écouteurs Bluetooth (nom + batterie), mode silencieux / vibreur. Un interrupteur par activité (section 6). |
 
 
 ## Installer
@@ -26,6 +27,11 @@ Une pilule noire qui entoure la caméra frontale et s'ouvre en panneau, comme su
 ```
 app/src/main/java/com/maitre/island/
 ├── Prefs.kt                     réglages (retouche de position, messages)
+├── live/
+│   ├── LiveActivity.kt          activités en cours + alertes passagères (LiveRepository)
+│   ├── LiveReader.kt            notification → appel, minuteur, alarme, Maps, VTC, téléchargement
+│   ├── SystemEvents.kt          charge, écouteurs Bluetooth, mode sonnerie
+│   └── LiveFeature.kt           interrupteurs de chaque activité
 ├── messages/
 │   ├── MessageSources.kt        liste des messageries connues (paquets Android)
 │   ├── MessageReader.kt         notification → message (expéditeur, texte, icônes)
@@ -39,17 +45,14 @@ app/src/main/java/com/maitre/island/
 │   └── OverlayLifecycleOwner.kt pour faire tourner Compose hors d'une Activity
 └── ui/
     ├── IslandUi.kt              pilule + panneaux Média / Message
+    ├── LiveUi.kt                pilule et panneaux des activités en direct + alertes
+    ├── LiveSettings.kt          section « Activités en direct » de l'écran de configuration
     └── MainActivity.kt          écran de configuration
 ```
 
 ## Idées pour la suite
 
 **Île « vivante » (ce qui s'affiche tout seul)**
-- **Minuteur / chrono** dans la pilule, avec compte à rebours.
-- **Appel en cours** : durée, raccrocher, muet.
-- **Charge** : animation + pourcentage + temps restant quand tu branches.
-- **Navigation Maps** : prochaine direction et distance (lue depuis la notification).
-- **Livraisons / VTC** : arrivée du Uber ou du livreur.
 - **Code de vérification (OTP)** : détecté dans un SMS, copié en un tap.
 
 **Spécifique Nothing**
