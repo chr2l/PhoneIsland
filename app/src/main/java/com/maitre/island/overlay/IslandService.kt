@@ -194,9 +194,9 @@ class IslandService : AccessibilityService() {
         val w: Float
         val h: Float
         if (bigWindow) {
-            w = EXPANDED_WINDOW_W_DP * d
+            w = EXPANDED_WINDOW_W_DP * adj.scale * d
             val tall = windowMode == IslandMode.Media || windowMode == IslandMode.Live
-            h = (if (tall) EXPANDED_WINDOW_H_DP else EXPANDED_WINDOW_H_DP / 2f) * adj.scale.coerceAtLeast(1f) * d
+            h = (if (tall) EXPANDED_WINDOW_H_DP else EXPANDED_WINDOW_H_DP / 2f) * adj.scale * d
         } else {
             w = (PILL_WIDE_DP * adj.scale + 2 * PILL_PADDING_DP) * d
             h = (PILL_HEIGHT_DP * adj.scale + 2 * PILL_PADDING_DP) * d
