@@ -10,6 +10,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v5
@@ -17,23 +20,41 @@ jobs:
           distribution: temurin
           java-version: 17
       # Le SDK Android est déjà installé sur les runners ubuntu (ANDROID_HOME)
-      - run: chmod +x gradlew && ./gradlew assembleDebug
+      # Avec la clé fixe (secrets KEYSTORE_BASE64 + KEYSTORE_PASSWORD) : APK release signé, toujours la même signature.
+      # Sans les secrets : APK debug comme avant.
+      - name: Construire l'APK
+        run: |
+          chmod +x gradlew
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/island-release.jks"
+            export KEYSTORE_FILE="$RUNNER_TEMP/island-release.jks"
+            ./gradlew assembleRelease
+            cp app/build/outputs/apk/release/app-release.apk island.apk
+            echo "SIGNED=release" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Secrets de signature absents : APK debug."
+            ./gradlew assembleDebug
+            cp app/build/outputs/apk/debug/*.apk island.apk
+            echo "SIGNED=debug" >> "$GITHUB_ENV"
+          fi
+          rm -f "$RUNNER_TEMP/island-release.jks"
       # Copie de secours dans l'onglet Actions (peut échouer si le quota de stockage est plein).
       - uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
-          name: island-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: island-apk
+          path: island.apk
           retention-days: 7
-      # Lien fixe vers la dernière version :
-      # https://github.com/chr2l/phoneisland/releases/download/latest/island-debug.apk
+      # Liens fixes vers la dernière version :
+      # https://github.com/chr2l/phoneisland/releases/download/latest/island.apk
+      # https://github.com/chr2l/phoneisland/releases/download/latest/island-debug.apk (ancien lien, même fichier)
       - name: Publier l'APK (release « latest »)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/debug/*.apk island-debug.apk
+          cp island.apk island-debug.apk
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest island-debug.apk \
+          gh release create latest island.apk island-debug.apk \
             --target "$GITHUB_SHA" \
             --title "Island – dernière version" \
-            --notes "APK de test construit le $(date -u +%d/%m/%Y) depuis ${GITHUB_REF_NAME} (${GITHUB_SHA::7})."
+            --notes "APK ($SIGNED) construit le $(date -u +%d/%m/%Y) depuis ${GITHUB_REF_NAME} (${GITHUB_SHA::7})."
