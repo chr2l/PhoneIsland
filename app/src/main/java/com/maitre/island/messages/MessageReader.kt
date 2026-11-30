@@ -31,6 +31,8 @@ object MessageReader {
         val n = sbn.notification
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return null
         if (n.flags and Notification.FLAG_ONGOING_EVENT != 0) return null
+        // Appels et alarmes ont leur propre affichage (voir live/LiveReader).
+        if (n.category == Notification.CATEGORY_CALL || n.category == Notification.CATEGORY_ALARM) return null
 
         val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)
         val looksLikeMessage = style != null ||

@@ -1,7 +1,11 @@
 package com.maitre.island.overlay
 
 import android.accessibilityservice.AccessibilityService
+import android.Manifest
 import android.app.ActivityOptions
+import android.app.PendingIntent
+import android.content.pm.PackageManager
+import android.telecom.TelecomManager
 import android.os.Build
 import android.content.Intent
 import android.content.res.Configuration
@@ -16,6 +20,11 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.platform.ComposeView
 import com.maitre.island.ADJUST_MAX_DP
 import com.maitre.island.Prefs
+import com.maitre.island.live.LiveActivity
+import com.maitre.island.live.LiveKind
+import com.maitre.island.live.LiveRepository
+import com.maitre.island.live.LiveTap
+import com.maitre.island.live.SystemEvents
 import com.maitre.island.media.MediaRepository
 import com.maitre.island.messages.IncomingMessage
 import com.maitre.island.messages.MessageRepository
@@ -49,6 +58,7 @@ class IslandService : AccessibilityService() {
     private lateinit var islandParams: LayoutParams
 
     private val mode = MutableStateFlow(IslandMode.Collapsed)
+    private var systemEvents: SystemEvents? = null
 
     /** Déplacement en cours avec le doigt (pixels), pas encore enregistré. */
     private var dragDx = 0f
@@ -60,6 +70,8 @@ class IslandService : AccessibilityService() {
         showIsland()
         scope.launch { Prefs.adjust.collect { placeIsland() } }
         watchMessages()
+        watchLive()
+        systemEvents = SystemEvents(this).also { it.start() }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
@@ -73,6 +85,7 @@ class IslandService : AccessibilityService() {
 
     override fun onDestroy() {
         scope.cancel()
+        systemEvents?.stop()
         islandView?.let { wm.removeView(it) }
         islandOwner?.destroy()
         islandView = null
@@ -104,6 +117,8 @@ class IslandService : AccessibilityService() {
                 val media by MediaRepository.state.collectAsState()
                 val msg by MessageRepository.current.collectAsState()
                 val adjust by Prefs.adjust.collectAsState()
+                val live by LiveRepository.current.collectAsState()
+                val alert by LiveRepository.alert.collectAsState()
                 IslandTheme {
                     Island(
                         mode = m,
@@ -115,6 +130,9 @@ class IslandService : AccessibilityService() {
                         onOpenApp = ::openApp,
                         onDrag = ::dragBy,
                         onDragEnd = ::endDrag,
+                        live = live,
+                        alert = alert,
+                        onLiveTap = ::onLiveTap,
                     )
                 }
             }
@@ -183,6 +201,7 @@ class IslandService : AccessibilityService() {
                     if (mode.value == IslandMode.Message) mode.value = IslandMode.Collapsed
                     return@collect
                 }
+                if (LiveRepository.current.value?.ringing == true) return@collect // un appel sonne : priorité
                 mode.value = IslandMode.Message
                 hideJob = launch {
                     delay(MESSAGE_SHOW_MS)
@@ -201,7 +220,13 @@ class IslandService : AccessibilityService() {
             openApp(msg.packageName)
             return
         }
-        runCatching {
+        if (!sendPending(pi)) openApp(msg.packageName)
+    }
+
+    /** Lance l'action d'une notification (ouvrir, décrocher…), même depuis l'arrière-plan. */
+    private fun sendPending(pi: PendingIntent?): Boolean {
+        if (pi == null) return false
+        return runCatching {
             if (Build.VERSION.SDK_INT >= 34) {
                 val opts = ActivityOptions.makeBasic()
                     .setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
@@ -209,7 +234,67 @@ class IslandService : AccessibilityService() {
             } else {
                 pi.send()
             }
-        }.onFailure { openApp(msg.packageName) }
+        }.isSuccess
+    }
+
+    // ---------- Appels, minuteurs, Maps… et alertes (charge, écouteurs, silencieux) ----------
+
+    private fun watchLive() {
+        // Un appel ou une alarme sonne : l'île s'ouvre toute seule. Fini ou décroché : elle se replie.
+        scope.launch {
+            var wasRinging = false
+            LiveRepository.current.collect { live ->
+                val ringing = live?.ringing == true
+                when {
+                    ringing -> mode.value = IslandMode.Live
+                    mode.value == IslandMode.Live && (live == null || wasRinging) -> mode.value = IslandMode.Collapsed
+                }
+                wasRinging = ringing
+            }
+        }
+        // Alertes : quelques secondes, sans couper un appel ni un message affiché.
+        var hideJob: Job? = null
+        scope.launch {
+            LiveRepository.alert.collect { alert ->
+                if (alert == null) {
+                    if (mode.value == IslandMode.Alert) mode.value = IslandMode.Collapsed
+                    return@collect
+                }
+                if (hideJob?.isActive == true && mode.value == IslandMode.Alert) return@collect // simple mise à jour
+                if (mode.value != IslandMode.Collapsed && mode.value != IslandMode.Alert) return@collect
+                mode.value = IslandMode.Alert
+                hideJob = launch {
+                    delay(ALERT_SHOW_MS)
+                    if (mode.value == IslandMode.Alert) mode.value = IslandMode.Collapsed
+                    LiveRepository.dismissAlert(alert.id)
+                }
+            }
+        }
+    }
+
+    private fun onLiveTap(live: LiveActivity, tap: LiveTap) {
+        when (tap) {
+            LiveTap.Open -> {
+                mode.value = IslandMode.Collapsed
+                if (!sendPending(live.open)) openApp(live.packageName)
+            }
+            LiveTap.Answer -> if (!sendPending(live.answer)) telecom { it.acceptRingingCall() }
+            LiveTap.Decline -> {
+                if (!sendPending(live.decline)) telecom { it.endCall() }
+                mode.value = IslandMode.Collapsed
+            }
+            is LiveTap.Action -> {
+                sendPending(tap.action.intent)
+                if (live.kind == LiveKind.Alarm) mode.value = IslandMode.Collapsed
+            }
+        }
+    }
+
+    /** Secours si l'appli Téléphone ne donne pas ses boutons : demande l'autorisation « Appels ». */
+    @Suppress("DEPRECATION", "MissingPermission")
+    private fun telecom(block: (TelecomManager) -> Unit) {
+        if (checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) != PackageManager.PERMISSION_GRANTED) return
+        runCatching { block(getSystemService(TelecomManager::class.java)) }
     }
 
     // ---------- Utilitaires ----------
@@ -223,5 +308,6 @@ class IslandService : AccessibilityService() {
 
     private companion object {
         const val MESSAGE_SHOW_MS = 6000L
+        const val ALERT_SHOW_MS = 3500L
     }
 }

@@ -73,13 +73,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.maitre.island.live.IslandAlert
+import com.maitre.island.live.LiveActivity
+import com.maitre.island.live.LiveTap
 import com.maitre.island.media.MediaRepository
 import com.maitre.island.media.MediaState
 import com.maitre.island.messages.IncomingMessage
 import kotlinx.coroutines.delay
 import kotlin.math.hypot
 
-enum class IslandMode { Collapsed, Media, Message }
+enum class IslandMode { Collapsed, Media, Message, Live, Alert }
 
 /** Taille de la pilule repliée (à 100 %) et marge autour : sert aussi à la centrer sur la caméra. */
 const val PILL_HEIGHT_DP = 36f
@@ -105,6 +108,9 @@ fun Island(
     onOpenApp: (String) -> Unit,
     onDrag: (dx: Float, dy: Float) -> Unit,
     onDragEnd: () -> Unit,
+    live: LiveActivity? = null,
+    alert: IslandAlert? = null,
+    onLiveTap: (LiveActivity, LiveTap) -> Unit = { _, _ -> },
 ) {
     val expanded = mode != IslandMode.Collapsed
     val corner by animateDpAsState(if (expanded) 32.dp else (PILL_HEIGHT_DP * scale / 2f).dp, label = "corner")
@@ -125,12 +131,26 @@ fun Island(
                 onTap = {
                     when {
                         message != null -> onModeChange(IslandMode.Message)
+                        live != null -> onModeChange(IslandMode.Live)
                         media != null -> onModeChange(IslandMode.Media)
                     }
                 },
                 onDrag = onDrag,
                 onDragEnd = onDragEnd,
+                live = live,
             )
+
+            IslandMode.Live -> if (live != null) {
+                LivePanel(live, onTap = { onLiveTap(live, it) }, onClose = { onModeChange(IslandMode.Collapsed) })
+            } else {
+                CollapsedPill(media, scale, onTap = {}, onDrag = onDrag, onDragEnd = onDragEnd)
+            }
+
+            IslandMode.Alert -> if (alert != null) {
+                AlertPanel(alert, onClose = { onModeChange(IslandMode.Collapsed) })
+            } else {
+                CollapsedPill(media, scale, onTap = {}, onDrag = onDrag, onDragEnd = onDragEnd, live = live)
+            }
 
             IslandMode.Media -> MediaPanel(
                 media = media,
@@ -165,12 +185,13 @@ private fun CollapsedPill(
     onTap: () -> Unit,
     onDrag: (dx: Float, dy: Float) -> Unit,
     onDragEnd: () -> Unit,
+    live: LiveActivity? = null,
 ) {
     val tap by rememberUpdatedState(onTap)
     val drag by rememberUpdatedState(onDrag)
     val dragEnd by rememberUpdatedState(onDragEnd)
     val haptic = LocalHapticFeedback.current
-    val wide = media != null
+    val wide = media != null || live != null
     val gesture = remember { PillGesture() }
 
     Row(
@@ -204,7 +225,10 @@ private fun CollapsedPill(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        if (media != null) {
+        if (live != null) {
+            // Appel, minuteur, Maps… passent avant la musique.
+            LivePillContent(live, scale)
+        } else if (media != null) {
             AlbumArt(media.art, (22 * scale).dp, CircleShape)
             Equalizer(media.isPlaying)
         }

@@ -133,9 +133,12 @@ private fun SetupScreen(tick: Int) {
 
         MessagesSection(tick)
 
+        LiveSection(tick)
+
         Section("Utilisation") {
             Text(
                 "• Un message arrive : l'île s'élargit 6 secondes. Touche-la pour ouvrir la conversation\n" +
+                    "• Appel, minuteur, Maps, Uber… : visibles dans la pilule. Touche-la pour les détails\n" +
                     "• Touche l'île : contrôles de la musique en cours\n" +
                     "• Appui long puis glisser : déplacer l'île\n" +
                     "• Touche à côté : l'île se replie",
@@ -240,7 +243,7 @@ private fun SourceToggle(source: MessageSource, icon: ImageBitmap?, installed: B
 }
 
 @Composable
-private fun ToggleRow(label: String, icon: ImageBitmap?, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+internal fun ToggleRow(label: String, icon: ImageBitmap?, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.45f),
         verticalAlignment = Alignment.CenterVertically,
@@ -284,7 +287,7 @@ private fun Step(done: Boolean, title: String, body: String, action: String, onC
 }
 
 @Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
+internal fun Section(title: String, content: @Composable () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()

@@ -5,6 +5,8 @@ import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import com.maitre.island.live.LiveReader
+import com.maitre.island.live.LiveRepository
 import com.maitre.island.messages.MessageReader
 import com.maitre.island.messages.MessageRepository
 
@@ -27,20 +29,25 @@ class MediaListenerService : NotificationListenerService() {
         msm.addOnActiveSessionsChangedListener(listener, me)
         MediaRepository.setControllers(msm.getActiveSessions(me))
         sessions = msm
+        // Activités déjà en cours (minuteur lancé, appel…) avant que l'île démarre.
+        runCatching { activeNotifications }.getOrNull()?.forEach { LiveReader.onPosted(this, it) }
     }
 
     override fun onListenerDisconnected() {
         sessions?.removeOnActiveSessionsChangedListener(listener)
         sessions = null
         MediaRepository.setControllers(emptyList<MediaController>())
+        LiveRepository.clear()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: NotificationListenerService.RankingMap?) {
+        LiveReader.onPosted(this, sbn)
         runCatching { MessageReader.read(this, sbn, rankingMap) }.getOrNull()?.let(MessageRepository::post)
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         MessageReader.forget(sbn.key)
+        LiveReader.onRemoved(sbn.key)
         MessageRepository.removed(sbn.key)
     }
 }
