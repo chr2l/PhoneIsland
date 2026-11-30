@@ -6,7 +6,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
@@ -24,15 +23,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -54,8 +50,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
@@ -63,14 +57,16 @@ import androidx.core.graphics.drawable.toBitmap
 import com.maitre.island.messages.MessageSource
 import com.maitre.island.messages.MessageSources
 import com.maitre.island.Prefs
-import com.maitre.island.clauwn.ClaudeAppShare
+import com.maitre.island.ADJUST_MAX_DP
+import com.maitre.island.PillAdjust
+import com.maitre.island.overlay.CameraSpot
 import com.maitre.island.overlay.IslandService
 import kotlin.math.roundToInt
 
 private val Card = Color(0xFF161616)
 private val Muted = Color(0xFF9A9A9A)
 
-/** Écran de configuration : permissions, clé API, réglage de la position. */
+/** Écran de configuration : permissions, position de la pilule, messages. */
 class MainActivity : ComponentActivity() {
     // Incrémenté à chaque retour sur l'appli pour revérifier les permissions.
     private val resumeTick = mutableIntStateOf(0)
@@ -92,10 +88,6 @@ private fun SetupScreen(tick: Int) {
     val ctx = LocalContext.current
     val a11y = remember(tick) { isAccessibilityEnabled(ctx) }
     val notif = remember(tick) { NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName) }
-    val claudeApp = remember(tick) { ClaudeAppShare.isInstalled(ctx) }
-    val offset by Prefs.offsetDp.collectAsState()
-    var key by remember { mutableStateOf(Prefs.apiKey(ctx)) }
-    var model by remember { mutableStateOf(Prefs.model(ctx)) }
 
     Column(
         Modifier
@@ -113,7 +105,7 @@ private fun SetupScreen(tick: Int) {
         Step(
             done = a11y,
             title = "1. Service d'accessibilité",
-            body = "Affiche l'île autour de la caméra et permet à ClauWn de capturer l'écran, uniquement quand tu appuies.",
+            body = "Affiche l'île autour de la caméra, par-dessus les autres applis.",
             action = "Activer",
         ) { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
 
@@ -137,62 +129,68 @@ private fun SetupScreen(tick: Int) {
             }) { Text("Infos de l'appli") }
         }
 
-        Section("3. ClauWn") {
-            Text(
-                if (claudeApp) "✓ Appli Claude trouvée : ClauWn lui envoie tes captures, avec ton compte habituel. Rien d'autre à faire."
-                else "Installe l'appli Claude (Play Store) : ClauWn lui enverra tes captures. Sans elle, le menu de partage s'ouvrira.",
-                color = if (claudeApp) Color(0xFF5BD178) else Muted, fontSize = 14.sp,
-            )
-            Text(
-                "Optionnel : avec une clé API (console.anthropic.com), la réponse s'affiche directement dans l'île. " +
-                    "Laisse vide pour utiliser l'appli Claude.",
-                color = Muted, fontSize = 14.sp,
-            )
-            OutlinedTextField(
-                value = key,
-                onValueChange = { key = it },
-                label = { Text("Clé API (optionnelle)") },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = model,
-                onValueChange = { model = it },
-                label = { Text("Modèle") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Button(onClick = {
-                Prefs.setApiKey(ctx, key)
-                Prefs.setModel(ctx, model)
-                Toast.makeText(ctx, "Enregistré", Toast.LENGTH_SHORT).show()
-            }) { Text("Enregistrer") }
-        }
-
-        Section("4. Position de l'île") {
-            Text("Fais glisser jusqu'à ce que la pilule entoure la caméra.", color = Muted, fontSize = 14.sp)
-            Slider(
-                value = offset.toFloat(),
-                onValueChange = { Prefs.setOffset(ctx, it.roundToInt()) },
-                valueRange = 0f..60f,
-            )
-            Text("$offset dp depuis le haut", color = Muted, fontSize = 13.sp)
-        }
+        PositionSection(tick)
 
         MessagesSection(tick)
 
         Section("Utilisation") {
             Text(
                 "• Un message arrive : l'île s'élargit 6 secondes. Touche-la pour ouvrir la conversation\n" +
-                    "• Touche l'île : média (ou ClauWn si rien ne joue)\n" +
-                    "• Appui long : ClauWn directement\n" +
+                    "• Touche l'île : contrôles de la musique en cours\n" +
+                    "• Appui long puis glisser : déplacer l'île\n" +
                     "• Touche à côté : l'île se replie",
                 color = Muted, fontSize = 14.sp,
             )
         }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun PositionSection(tick: Int) {
+    val ctx = LocalContext.current
+    val adjust by Prefs.adjust.collectAsState()
+    val spot = remember(tick) { CameraSpot.find(ctx) }
+    val phone = remember { CameraSpot.phoneName() }
+
+    Section("3. Position de l'île") {
+        Text(
+            if (spot.detected) "✓ $phone : caméra trouvée, l'île se place toute seule dessus."
+            else "$phone : ce téléphone n'indique pas où est sa caméra. L'île est centrée en haut ; ajuste-la ci-dessous.",
+            color = if (spot.detected) Color(0xFF5BD178) else Muted, fontSize = 14.sp,
+        )
+        Text(
+            "Un peu décalée ? Maintiens ton doigt sur l'île puis fais-la glisser, ou utilise les curseurs.",
+            color = Muted, fontSize = 14.sp,
+        )
+        AdjustSlider("Gauche / droite", adjust.xDp, -ADJUST_MAX_DP..ADJUST_MAX_DP, "dp") {
+            Prefs.setAdjust(ctx, adjust.copy(xDp = it))
+        }
+        AdjustSlider("Haut / bas", adjust.yDp, -ADJUST_MAX_DP..ADJUST_MAX_DP, "dp") {
+            Prefs.setAdjust(ctx, adjust.copy(yDp = it))
+        }
+        AdjustSlider("Taille", adjust.sizePct, 70..150, "%") {
+            Prefs.setAdjust(ctx, adjust.copy(sizePct = it))
+        }
+        if (adjust != PillAdjust()) {
+            TextButton(onClick = { Prefs.resetAdjust(ctx) }) { Text("Remettre la position automatique") }
+        }
+    }
+}
+
+@Composable
+private fun AdjustSlider(label: String, value: Int, range: IntRange, unit: String, onChange: (Int) -> Unit) {
+    Column {
+        Row(Modifier.fillMaxWidth()) {
+            Text(label, color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            val shown = if (unit == "dp" && value > 0) "+$value" else "$value"
+            Text("$shown $unit", color = Muted, fontSize = 13.sp)
+        }
+        Slider(
+            value = value.toFloat(),
+            onValueChange = { onChange(it.roundToInt()) },
+            valueRange = range.first.toFloat()..range.last.toFloat(),
+        )
     }
 }
 
@@ -208,7 +206,7 @@ private fun MessagesSection(tick: Int) {
             .sortedBy { (_, icon) -> icon == null }
     }
 
-    Section("5. Aperçu des messages") {
+    Section("4. Aperçu des messages") {
         Text(
             "Quand un message arrive, l'île s'élargit et montre l'appli, l'expéditeur et le début du texte. " +
                 "Choisis les applis concernées.",

@@ -3,5 +3,5 @@
     <string name="app_name">Island</string>
     <string name="service_label">Island (Dynamic Island)</string>
     <string name="media_label">Island – média et messages</string>
-    <string name="service_description">Affiche la Dynamic Island près de la caméra et permet à ClauWn de capturer l\'écran quand tu le demandes.</string>
+    <string name="service_description">Affiche la Dynamic Island autour de la caméra, par-dessus les autres applis.</string>
 </resources>
