@@ -1,6 +1,8 @@
 package com.maitre.island.overlay
 
 import android.accessibilityservice.AccessibilityService
+import android.app.ActivityOptions
+import android.os.Build
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -25,6 +27,8 @@ import com.maitre.island.clauwn.ClaudeAppShare
 import com.maitre.island.clauwn.ClaudeClient
 import com.maitre.island.clauwn.ClauWnState
 import com.maitre.island.media.MediaRepository
+import com.maitre.island.messages.IncomingMessage
+import com.maitre.island.messages.MessageRepository
 import com.maitre.island.ui.Island
 import com.maitre.island.ui.IslandMode
 import com.maitre.island.ui.IslandTheme
@@ -74,6 +78,7 @@ class IslandService : AccessibilityService() {
         }
         // Le clavier ne peut s'ouvrir que si la fenêtre est focusable : seulement en mode ClauWn.
         scope.launch { mode.collect { setFocusable(it == IslandMode.ClauWn) } }
+        watchMessages()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
@@ -113,11 +118,14 @@ class IslandService : AccessibilityService() {
                 val m by mode.collectAsState()
                 val media by MediaRepository.state.collectAsState()
                 val c by clauwn.collectAsState()
+                val msg by MessageRepository.current.collectAsState()
                 IslandTheme {
                     Island(
                         mode = m,
                         media = media,
                         clauwn = c,
+                        message = msg,
+                        onOpenMessage = ::openMessage,
                         onModeChange = { mode.value = it },
                         onCapture = ::capture,
                         onResetClauWn = { clauwn.value = ClauWnState.Idle },
@@ -151,6 +159,48 @@ class IslandService : AccessibilityService() {
 
     private fun refreshLayout() {
         islandView?.let { wm.updateViewLayout(it, islandParams) }
+    }
+
+    // ---------- Messages ----------
+
+    /** Un message arrive : l'île s'élargit quelques secondes, sauf si tu utilises ClauWn. */
+    private fun watchMessages() {
+        var hideJob: Job? = null
+        scope.launch {
+            MessageRepository.current.collect { msg ->
+                hideJob?.cancel()
+                if (msg == null) {
+                    if (mode.value == IslandMode.Message) mode.value = IslandMode.Collapsed
+                    return@collect
+                }
+                if (mode.value == IslandMode.ClauWn || clauwn.value is ClauWnState.Loading) return@collect
+                mode.value = IslandMode.Message
+                hideJob = launch {
+                    delay(MESSAGE_SHOW_MS)
+                    if (mode.value == IslandMode.Message) mode.value = IslandMode.Collapsed
+                    MessageRepository.dismiss(msg.id)
+                }
+            }
+        }
+    }
+
+    private fun openMessage(msg: IncomingMessage) {
+        MessageRepository.dismiss(msg.id)
+        mode.value = IslandMode.Collapsed
+        val pi = msg.open
+        if (pi == null) {
+            openApp(msg.packageName)
+            return
+        }
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 34) {
+                val opts = ActivityOptions.makeBasic()
+                    .setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+                pi.send(this, 0, null, null, null, null, opts.toBundle())
+            } else {
+                pi.send()
+            }
+        }.onFailure { openApp(msg.packageName) }
     }
 
     // ---------- ClauWn ----------
@@ -291,6 +341,10 @@ class IslandService : AccessibilityService() {
             ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             ?.let(::startActivity)
         mode.value = IslandMode.Collapsed
+    }
+
+    private companion object {
+        const val MESSAGE_SHOW_MS = 6000L
     }
 
     private fun Int.dpToPx(): Int = (this * resources.displayMetrics.density).toInt()

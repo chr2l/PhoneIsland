@@ -27,4 +27,18 @@ object Prefs {
     fun model(c: Context): String = sp(c).getString("model", DEFAULT_MODEL) ?: DEFAULT_MODEL
     fun setModel(c: Context, model: String) =
         sp(c).edit().putString("model", model.trim().ifEmpty { DEFAULT_MODEL }).apply()
+
+    // ---------- Aperçu des messages ----------
+
+    /** Interrupteur général de l'aperçu des messages. */
+    fun messagesEnabled(c: Context) = sp(c).getBoolean("messages_on", true)
+    fun setMessagesEnabled(c: Context, on: Boolean) = sp(c).edit().putBoolean("messages_on", on).apply()
+
+    /** Une appli précise (voir MessageSources). Toutes actives par défaut, sauf « autres ». */
+    fun sourceEnabled(c: Context, id: String) = sp(c).getBoolean("msg_$id", id != "others")
+    fun setSourceEnabled(c: Context, id: String, on: Boolean) = sp(c).edit().putBoolean("msg_$id", on).apply()
+
+    /** Téléphone verrouillé : on montre l'expéditeur mais pas le texte. */
+    fun hideWhenLocked(c: Context) = sp(c).getBoolean("msg_hide_locked", true)
+    fun setHideWhenLocked(c: Context, on: Boolean) = sp(c).edit().putBoolean("msg_hide_locked", on).apply()
 }
