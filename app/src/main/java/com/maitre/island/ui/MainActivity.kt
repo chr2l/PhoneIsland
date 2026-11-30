@@ -204,6 +204,11 @@ private fun PositionSection(tick: Int) {
             color = if (spot.detected) Color(0xFF5BD178) else Muted, fontSize = 14.sp,
         )
         Text(
+            "Écran ${spot.screenWidth} px · caméra x=${spot.centerX} y=${spot.centerY}" +
+                (if (spot.raw.isNotEmpty()) " · encoche ${spot.raw}" else ""),
+            color = Muted, fontSize = 11.sp,
+        )
+        Text(
             "Un peu décalée ? Maintiens ton doigt sur l'île puis fais-la glisser, ou utilise les curseurs.",
             color = Muted, fontSize = 14.sp,
         )

@@ -3,7 +3,13 @@ package com.maitre.island.ui
 import android.graphics.Bitmap
 import android.view.MotionEvent
 import android.view.ViewConfiguration
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -89,6 +95,8 @@ enum class IslandMode { Collapsed, Media, Message, Live, Alert }
 /** Taille de la pilule repliée (à 100 %) et marge autour : sert aussi à la centrer sur la caméra. */
 const val PILL_HEIGHT_DP = 36f
 const val PILL_PADDING_DP = 6f
+/** Largeur de la pilule au repos (rien en cours) : juste autour de la caméra. */
+const val PILL_IDLE_DP = 96f
 /** Largeur de la pilule « large » (musique, activité en direct) à 100 %. */
 const val PILL_WIDE_DP = 196f
 /** Taille de la fenêtre quand l'île est ouverte (panneaux de 344 dp + ombre). */
@@ -121,7 +129,11 @@ fun Island(
     cameraClearDp: Float = 28f,
 ) {
     val expanded = mode != IslandMode.Collapsed
-    val corner by animateDpAsState(if (expanded) 32.dp else (PILL_HEIGHT_DP * scale / 2f).dp, label = "corner")
+    val corner by animateDpAsState(
+        if (expanded) 36.dp else (PILL_HEIGHT_DP * scale / 2f).dp,
+        spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        label = "corner",
+    )
     val shape = RoundedCornerShape(corner)
 
     Box(
@@ -132,12 +144,23 @@ fun Island(
             .background(Color.Black)
             // Toucher l'île elle-même ne la referme pas (seulement la zone vide autour).
             .pointerInput(Unit) { detectTapGestures { } }
-            .animateContentSize(spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow))
     ) {
-      Column {
+      // Morphing façon « capsule » : la forme noire s'étire avec un ressort doux,
+      // l'ancien contenu s'efface vite et le nouveau apparaît en fondu + léger zoom.
+      AnimatedContent(
+        targetState = mode,
+        transitionSpec = {
+            (fadeIn(tween(220, delayMillis = 90)) + scaleIn(tween(260, delayMillis = 60), initialScale = 0.92f))
+                .togetherWith(fadeOut(tween(90)) + scaleOut(tween(120), targetScale = 0.96f))
+                .using(SizeTransform(clip = true) { _, _ -> spring(dampingRatio = 0.82f, stiffness = 380f) })
+        },
+        contentAlignment = Alignment.TopCenter,
+        label = "island",
+      ) { target ->
+      Column(horizontalAlignment = Alignment.CenterHorizontally) {
         // Île ouverte : on laisse le trou de la caméra au-dessus du contenu.
-        if (expanded) Spacer(Modifier.height((cameraClearDp - 12f).coerceAtLeast(0f).dp))
-        when (mode) {
+        if (target != IslandMode.Collapsed) Spacer(Modifier.height((cameraClearDp - 12f).coerceAtLeast(0f).dp))
+        when (target) {
             IslandMode.Collapsed -> CollapsedPill(
                 media = media,
                 scale = scale,
@@ -182,6 +205,7 @@ fun Island(
             }
         }
       }
+      }
     }
 }
 
@@ -211,7 +235,7 @@ private fun CollapsedPill(
     Row(
         Modifier
             .height((PILL_HEIGHT_DP * scale).dp)
-            .width(((if (wide) PILL_WIDE_DP else 112f) * scale).dp)
+            .width(((if (wide) PILL_WIDE_DP else PILL_IDLE_DP) * scale).dp)
             .pointerInteropFilter { ev ->
                 when (ev.actionMasked) {
                     MotionEvent.ACTION_DOWN -> gesture.down(ev)
