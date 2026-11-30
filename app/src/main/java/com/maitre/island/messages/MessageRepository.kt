@@ -1,0 +1,44 @@
+package com.maitre.island.messages
+
+import android.app.PendingIntent
+import android.graphics.Bitmap
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+/** Un message reçu, prêt à s'afficher dans l'île. */
+data class IncomingMessage(
+    val id: Long,
+    /** Clé de la notification Android, pour retirer l'aperçu si elle disparaît. */
+    val key: String,
+    val packageName: String,
+    val appName: String,
+    val sender: String,
+    val text: String,
+    /** Photo du contact si l'appli la fournit. */
+    val avatar: Bitmap?,
+    /** Icône de l'appli (WhatsApp, Gmail…). */
+    val appIcon: Bitmap?,
+    /** Ouvre la conversation quand on touche l'aperçu. */
+    val open: PendingIntent?,
+)
+
+/** Dernier message reçu, alimenté par MediaListenerService, lu par l'île. */
+object MessageRepository {
+    private val _current = MutableStateFlow<IncomingMessage?>(null)
+    val current: StateFlow<IncomingMessage?> = _current
+
+    private var nextId = 0L
+
+    fun post(message: IncomingMessage) {
+        _current.value = message.copy(id = ++nextId)
+    }
+
+    fun dismiss(id: Long? = null) {
+        if (id == null || _current.value?.id == id) _current.value = null
+    }
+
+    /** La notification a été lue ou effacée ailleurs : inutile de la montrer encore. */
+    fun removed(key: String) {
+        if (_current.value?.key == key) _current.value = null
+    }
+}
