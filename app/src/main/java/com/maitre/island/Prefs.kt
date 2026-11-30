@@ -3,30 +3,37 @@ package com.maitre.island
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 
-/** Réglages persistants. La clé API reste sur le téléphone (SharedPreferences privées). */
-object Prefs {
-    const val DEFAULT_MODEL = "claude-sonnet-5-5"
+/** Décalage manuel maximum de la pilule, dans chaque direction. */
+const val ADJUST_MAX_DP = 60
 
+/** Retouche manuelle de la pilule, par-dessus le placement automatique sur la caméra. */
+data class PillAdjust(val xDp: Int = 0, val yDp: Int = 0, val sizePct: Int = 100) {
+    val scale: Float get() = sizePct / 100f
+}
+
+/** Réglages persistants (SharedPreferences privées). */
+object Prefs {
     private fun sp(c: Context) = c.getSharedPreferences("island", Context.MODE_PRIVATE)
 
-    /** Décalage vertical de l'île en dp, observé en direct par l'overlay. */
-    val offsetDp = MutableStateFlow(6)
+    /** Décalage et taille de la pilule, observés en direct par l'overlay. */
+    val adjust = MutableStateFlow(PillAdjust())
 
     fun load(c: Context) {
-        offsetDp.value = sp(c).getInt("offset_dp", 6)
+        val p = sp(c)
+        adjust.value = PillAdjust(p.getInt("pill_x_dp", 0), p.getInt("pill_y_dp", 0), p.getInt("pill_size_pct", 100))
     }
 
-    fun setOffset(c: Context, dp: Int) {
-        offsetDp.value = dp
-        sp(c).edit().putInt("offset_dp", dp).apply()
+    fun setAdjust(c: Context, a: PillAdjust) {
+        adjust.value = a
+        sp(c).edit()
+            .putInt("pill_x_dp", a.xDp)
+            .putInt("pill_y_dp", a.yDp)
+            .putInt("pill_size_pct", a.sizePct)
+            .remove("offset_dp").remove("api_key").remove("model") // anciens réglages
+            .apply()
     }
 
-    fun apiKey(c: Context): String = sp(c).getString("api_key", "") ?: ""
-    fun setApiKey(c: Context, key: String) = sp(c).edit().putString("api_key", key.trim()).apply()
-
-    fun model(c: Context): String = sp(c).getString("model", DEFAULT_MODEL) ?: DEFAULT_MODEL
-    fun setModel(c: Context, model: String) =
-        sp(c).edit().putString("model", model.trim().ifEmpty { DEFAULT_MODEL }).apply()
+    fun resetAdjust(c: Context) = setAdjust(c, PillAdjust())
 
     // ---------- Aperçu des messages ----------
 

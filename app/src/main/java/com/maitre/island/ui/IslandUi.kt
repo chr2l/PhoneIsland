@@ -1,6 +1,8 @@
 package com.maitre.island.ui
 
 import android.graphics.Bitmap
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -14,8 +16,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,38 +25,25 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Screenshot
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -75,23 +62,28 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInteropFilter
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.maitre.island.clauwn.ClauWnState
-import com.maitre.island.clauwn.QUICK_PROMPTS
 import com.maitre.island.media.MediaRepository
 import com.maitre.island.media.MediaState
 import com.maitre.island.messages.IncomingMessage
 import kotlinx.coroutines.delay
+import kotlin.math.hypot
 
-enum class IslandMode { Collapsed, Media, ClauWn, Message }
+enum class IslandMode { Collapsed, Media, Message }
+
+/** Taille de la pilule repliée (à 100 %) et marge autour : sert aussi à la centrer sur la caméra. */
+const val PILL_HEIGHT_DP = 36f
+const val PILL_PADDING_DP = 6f
 
 val Accent = Color(0xFFD97757)
 private val Muted = Color(0xFF9A9A9A)
@@ -106,22 +98,21 @@ fun IslandTheme(content: @Composable () -> Unit) {
 fun Island(
     mode: IslandMode,
     media: MediaState?,
-    clauwn: ClauWnState,
     message: IncomingMessage?,
+    scale: Float,
     onOpenMessage: (IncomingMessage) -> Unit,
     onModeChange: (IslandMode) -> Unit,
-    onCapture: (region: Boolean, prompt: String) -> Unit,
-    onResetClauWn: () -> Unit,
-    onCopy: (String) -> Unit,
     onOpenApp: (String) -> Unit,
+    onDrag: (dx: Float, dy: Float) -> Unit,
+    onDragEnd: () -> Unit,
 ) {
     val expanded = mode != IslandMode.Collapsed
-    val corner by animateDpAsState(if (expanded) 32.dp else 20.dp, label = "corner")
+    val corner by animateDpAsState(if (expanded) 32.dp else (PILL_HEIGHT_DP * scale / 2f).dp, label = "corner")
     val shape = RoundedCornerShape(corner)
 
     Box(
         Modifier
-            .padding(6.dp)
+            .padding(PILL_PADDING_DP.dp)
             .shadow(if (expanded) 16.dp else 0.dp, shape)
             .clip(shape)
             .background(Color.Black)
@@ -130,23 +121,19 @@ fun Island(
         when (mode) {
             IslandMode.Collapsed -> CollapsedPill(
                 media = media,
-                clauwn = clauwn,
+                scale = scale,
                 onTap = {
-                    onModeChange(
-                        when {
-                            clauwn !is ClauWnState.Idle -> IslandMode.ClauWn
-                            message != null -> IslandMode.Message
-                            media != null -> IslandMode.Media
-                            else -> IslandMode.ClauWn
-                        }
-                    )
+                    when {
+                        message != null -> onModeChange(IslandMode.Message)
+                        media != null -> onModeChange(IslandMode.Media)
+                    }
                 },
-                onLongPress = { onModeChange(IslandMode.ClauWn) },
+                onDrag = onDrag,
+                onDragEnd = onDragEnd,
             )
 
             IslandMode.Media -> MediaPanel(
                 media = media,
-                onClauWn = { onModeChange(IslandMode.ClauWn) },
                 onCollapse = { onModeChange(IslandMode.Collapsed) },
                 onOpenApp = onOpenApp,
             )
@@ -158,53 +145,96 @@ fun Island(
                     onClose = { onModeChange(IslandMode.Collapsed) },
                 )
             } else {
-                CollapsedPill(media, clauwn, onTap = {}, onLongPress = { onModeChange(IslandMode.ClauWn) })
+                CollapsedPill(media, scale, onTap = {}, onDrag = onDrag, onDragEnd = onDragEnd)
             }
-
-            IslandMode.ClauWn -> ClauWnPanel(
-                state = clauwn,
-                hasMedia = media != null,
-                onCapture = onCapture,
-                onReset = onResetClauWn,
-                onCopy = onCopy,
-                onMedia = { onModeChange(IslandMode.Media) },
-                onCollapse = { onModeChange(IslandMode.Collapsed) },
-            )
         }
     }
 }
 
 // ---------- Pilule repliée : le trou de la caméra est au centre ----------
 
+/**
+ * Touche courte = ouvrir. Appui long puis glisser = déplacer la pilule.
+ * On lit les coordonnées de l'écran (rawX/rawY) car la fenêtre bouge sous le doigt.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun CollapsedPill(
     media: MediaState?,
-    clauwn: ClauWnState,
+    scale: Float,
     onTap: () -> Unit,
-    onLongPress: () -> Unit,
+    onDrag: (dx: Float, dy: Float) -> Unit,
+    onDragEnd: () -> Unit,
 ) {
     val tap by rememberUpdatedState(onTap)
-    val longPress by rememberUpdatedState(onLongPress)
-    val wide = media != null || clauwn !is ClauWnState.Idle
+    val drag by rememberUpdatedState(onDrag)
+    val dragEnd by rememberUpdatedState(onDragEnd)
+    val haptic = LocalHapticFeedback.current
+    val wide = media != null
+    val gesture = remember { PillGesture() }
 
     Row(
         Modifier
-            .height(36.dp)
-            .width(if (wide) 196.dp else 112.dp)
-            .pointerInput(Unit) { detectTapGestures(onTap = { tap() }, onLongPress = { longPress() }) }
-            .padding(horizontal = 8.dp),
+            .height((PILL_HEIGHT_DP * scale).dp)
+            .width(((if (wide) 196f else 112f) * scale).dp)
+            .pointerInteropFilter { ev ->
+                when (ev.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> gesture.down(ev)
+                    MotionEvent.ACTION_MOVE -> {
+                        if (!gesture.dragging && gesture.heldLongEnough(ev)) {
+                            gesture.dragging = true
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        }
+                        if (gesture.dragging) drag(ev.rawX - gesture.startX, ev.rawY - gesture.startY)
+                        else if (gesture.movedTooMuch(ev)) gesture.cancelled = true
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        if (gesture.dragging) dragEnd()
+                        else if (!gesture.cancelled && !gesture.heldLongEnough(ev)) tap()
+                        gesture.reset()
+                    }
+                    MotionEvent.ACTION_CANCEL -> {
+                        if (gesture.dragging) dragEnd()
+                        gesture.reset()
+                    }
+                }
+                true
+            }
+            .padding(horizontal = (8 * scale).dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        when {
-            clauwn is ClauWnState.Loading ->
-                CircularProgressIndicator(Modifier.size(18.dp), color = Accent, strokeWidth = 2.dp)
-            clauwn is ClauWnState.Answer || clauwn is ClauWnState.Error ->
-                Icon(Icons.Rounded.AutoAwesome, null, tint = Accent, modifier = Modifier.size(18.dp))
-            media != null -> AlbumArt(media.art, 22.dp, CircleShape)
-            else -> Spacer(Modifier.size(1.dp))
+        if (media != null) {
+            AlbumArt(media.art, (22 * scale).dp, CircleShape)
+            Equalizer(media.isPlaying)
         }
-        if (media != null) Equalizer(media.isPlaying) else Spacer(Modifier.size(1.dp))
+    }
+}
+
+/** État d'un appui sur la pilule. */
+private class PillGesture {
+    var startX = 0f
+    var startY = 0f
+    var downAt = 0L
+    var dragging = false
+    var cancelled = false
+
+    fun down(ev: MotionEvent) {
+        reset()
+        startX = ev.rawX
+        startY = ev.rawY
+        downAt = ev.eventTime
+    }
+
+    /** Doigt resté appuyé assez longtemps, sans trop bouger avant : on passe en déplacement. */
+    fun heldLongEnough(ev: MotionEvent) =
+        !cancelled && ev.eventTime - downAt >= ViewConfiguration.getLongPressTimeout()
+
+    fun movedTooMuch(ev: MotionEvent) = hypot(ev.rawX - startX, ev.rawY - startY) > 32f
+
+    fun reset() {
+        dragging = false
+        cancelled = false
     }
 }
 
@@ -254,7 +284,6 @@ private fun AlbumArt(art: Bitmap?, size: Dp, shape: Shape) {
 @Composable
 private fun MediaPanel(
     media: MediaState?,
-    onClauWn: () -> Unit,
     onCollapse: () -> Unit,
     onOpenApp: (String) -> Unit,
 ) {
@@ -287,9 +316,6 @@ private fun MediaPanel(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onClauWn) {
-                Icon(Icons.Rounded.AutoAwesome, "ClauWn", tint = Accent)
-            }
             IconButton(onClick = { MediaRepository.previous() }) {
                 Icon(Icons.Rounded.SkipPrevious, "Précédent", tint = Color.White, modifier = Modifier.size(32.dp))
             }
@@ -409,135 +435,5 @@ private fun BitmapCircle(bitmap: Bitmap?, size: Dp) {
         } else {
             Icon(Icons.Rounded.ChatBubble, null, tint = Accent, modifier = Modifier.size(size / 2))
         }
-    }
-}
-
-// ---------- Panneau ClauWn ----------
-
-@Composable
-private fun ClauWnPanel(
-    state: ClauWnState,
-    hasMedia: Boolean,
-    onCapture: (region: Boolean, prompt: String) -> Unit,
-    onReset: () -> Unit,
-    onCopy: (String) -> Unit,
-    onMedia: () -> Unit,
-    onCollapse: () -> Unit,
-) {
-    var prompt by remember { mutableStateOf("") }
-
-    Column(Modifier.width(344.dp).padding(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.AutoAwesome, null, tint = Accent, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("ClauWn", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            if (hasMedia) {
-                IconButton(onClick = onMedia) { Icon(Icons.Rounded.MusicNote, "Média", tint = Muted) }
-            }
-            IconButton(onClick = onCollapse) { Icon(Icons.Rounded.ExpandLess, "Réduire", tint = Muted) }
-        }
-        Spacer(Modifier.height(4.dp))
-
-        when (state) {
-            is ClauWnState.Loading -> Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(18.dp), color = Accent, strokeWidth = 2.dp)
-                Spacer(Modifier.width(10.dp))
-                Text(state.label, color = Muted)
-            }
-
-            is ClauWnState.Answer -> {
-                Text(
-                    state.text,
-                    color = Color.White,
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    modifier = Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
-                )
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Pill("Copier", Icons.Rounded.ContentCopy) { onCopy(state.text) }
-                    Pill("Nouvelle question", Icons.Rounded.Refresh) {
-                        prompt = ""
-                        onReset()
-                    }
-                }
-            }
-
-            is ClauWnState.Error -> {
-                Text(state.message, color = Color(0xFFFF7A7A), fontSize = 14.sp)
-                Spacer(Modifier.height(12.dp))
-                Pill("Réessayer", Icons.Rounded.Refresh) { onReset() }
-            }
-
-            ClauWnState.Idle -> {
-                OutlinedTextField(
-                    value = prompt,
-                    onValueChange = { prompt = it },
-                    placeholder = { Text("Demande quelque chose… (optionnel)") },
-                    maxLines = 3,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
-                        focusedBorderColor = Accent,
-                        unfocusedBorderColor = Color(0x33FFFFFF),
-                        cursorColor = Accent,
-                    ),
-                )
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    QUICK_PROMPTS.forEach { (label, text) ->
-                        Pill(label, selected = prompt == text) { prompt = text }
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = { onCapture(false, prompt) },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
-                    ) {
-                        Icon(Icons.Rounded.Screenshot, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Écran")
-                    }
-                    Button(
-                        onClick = { onCapture(true, prompt) },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = Raised, contentColor = Color.White),
-                    ) {
-                        Icon(Icons.Rounded.Crop, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Sélection")
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun Pill(
-    label: String,
-    icon: ImageVector? = null,
-    selected: Boolean = false,
-    onClick: () -> Unit,
-) {
-    Row(
-        Modifier
-            .clip(RoundedCornerShape(50))
-            .background(if (selected) Accent else Raised)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (icon != null) {
-            Icon(icon, null, tint = Color.White, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-        }
-        Text(label, color = Color.White, fontSize = 13.sp)
     }
 }

@@ -10,7 +10,7 @@ android {
 
     defaultConfig {
         applicationId = "com.maitre.island"
-        // takeScreenshot() côté AccessibilityService demande l'API 30
+        // Android 11 minimum (API 30)
         minSdk = 30
         targetSdk = 35
         // Numéro de version qui monte à chaque build GitHub (obligatoire pour les mises à jour).
