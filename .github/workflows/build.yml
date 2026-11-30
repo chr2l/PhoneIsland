@@ -4,6 +4,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -15,7 +18,22 @@ jobs:
           java-version: 17
       # Le SDK Android est déjà installé sur les runners ubuntu (ANDROID_HOME)
       - run: chmod +x gradlew && ./gradlew assembleDebug
+      # Copie de secours dans l'onglet Actions (peut échouer si le quota de stockage est plein).
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: island-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+          retention-days: 7
+      # Lien fixe vers la dernière version :
+      # https://github.com/chr2l/phoneisland/releases/download/latest/island-debug.apk
+      - name: Publier l'APK (release « latest »)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/*.apk island-debug.apk
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest island-debug.apk \
+            --target "$GITHUB_SHA" \
+            --title "Island – dernière version" \
+            --notes "APK de test construit le $(date -u +%d/%m/%Y) depuis ${GITHUB_REF_NAME} (${GITHUB_SHA::7})."
