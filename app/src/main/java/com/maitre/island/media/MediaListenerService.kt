@@ -4,10 +4,14 @@ import android.content.ComponentName
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+import com.maitre.island.messages.MessageReader
+import com.maitre.island.messages.MessageRepository
 
 /**
  * L'accès aux notifications est le sésame qui permet de lire les sessions média
  * de toutes les applis (MediaSessionManager.getActiveSessions).
+ * Il sert aussi à repérer les messages reçus (WhatsApp, SMS, Gmail…) pour l'aperçu dans l'île.
  */
 class MediaListenerService : NotificationListenerService() {
 
@@ -29,5 +33,14 @@ class MediaListenerService : NotificationListenerService() {
         sessions?.removeOnActiveSessionsChangedListener(listener)
         sessions = null
         MediaRepository.setControllers(emptyList<MediaController>())
+    }
+
+    override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: NotificationListenerService.RankingMap?) {
+        runCatching { MessageReader.read(this, sbn, rankingMap) }.getOrNull()?.let(MessageRepository::post)
+    }
+
+    override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        MessageReader.forget(sbn.key)
+        MessageRepository.removed(sbn.key)
     }
 }

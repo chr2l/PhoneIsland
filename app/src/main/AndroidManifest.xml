@@ -3,9 +3,25 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- Pour savoir si l'appli Claude est installée -->
+    <!-- Pour savoir si l'appli Claude et les messageries sont installées (nom + icône) -->
     <queries>
         <package android:name="com.anthropic.claude" />
+        <package android:name="com.google.android.apps.messaging" />
+        <package android:name="com.nothing.messaging" />
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
+        <package android:name="com.facebook.orca" />
+        <package android:name="com.facebook.mlite" />
+        <package android:name="com.google.android.gm" />
+        <package android:name="com.instagram.android" />
+        <package android:name="org.telegram.messenger" />
+        <package android:name="org.telegram.plus" />
+        <package android:name="org.thoughtcrime.securesms" />
+        <package android:name="com.snapchat.android" />
+        <package android:name="com.discord" />
+        <package android:name="com.microsoft.office.outlook" />
+        <package android:name="com.microsoft.teams" />
+        <package android:name="com.Slack" />
     </queries>
 
     <application
@@ -37,7 +53,7 @@
                 android:resource="@xml/accessibility_config" />
         </service>
 
-        <!-- Donne accès aux sessions média actives (Spotify, YouTube, Deezer...) -->
+        <!-- Sessions média actives (Spotify, YouTube...) + aperçu des messages reçus -->
         <service
             android:name=".media.MediaListenerService"
             android:exported="false"
