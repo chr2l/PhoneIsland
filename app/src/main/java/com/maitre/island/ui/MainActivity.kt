@@ -221,6 +221,10 @@ private fun PositionSection(tick: Int) {
         AdjustSlider("Taille de l'île", adjust.sizePct, 60..130, "%") {
             Prefs.setAdjust(ctx, adjust.copy(sizePct = it))
         }
+        val hideFs by Prefs.hideInFullscreen.collectAsState()
+        ToggleRow("Cacher l'île pendant une vidéo ou un média en plein écran", null, hideFs, enabled = true) {
+            Prefs.setHideInFullscreen(ctx, it)
+        }
         if (adjust != PillAdjust()) {
             TextButton(onClick = { Prefs.resetAdjust(ctx) }) { Text("Remettre la position automatique") }
         }
