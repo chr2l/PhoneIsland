@@ -21,8 +21,17 @@ object Prefs {
     /** Décalage et taille de la pilule, observés en direct par l'overlay. */
     val adjust = MutableStateFlow(PillAdjust())
 
+    /** Cacher l'île pendant une vidéo / un média en plein écran (barre d'état masquée ou paysage). */
+    val hideInFullscreen = MutableStateFlow(true)
+
+    fun setHideInFullscreen(c: Context, on: Boolean) {
+        hideInFullscreen.value = on
+        sp(c).edit().putBoolean("hide_fullscreen", on).apply()
+    }
+
     fun load(c: Context) {
         val p = sp(c)
+        hideInFullscreen.value = p.getBoolean("hide_fullscreen", true)
         adjust.value = PillAdjust(p.getInt("pill_x_dp", 0), p.getInt("pill_y_dp", 0), p.getInt("island_size_pct", DEFAULT_SIZE_PCT))
     }
 
