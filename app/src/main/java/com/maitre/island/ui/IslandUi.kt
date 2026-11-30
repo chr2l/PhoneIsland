@@ -35,6 +35,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.ChatBubble
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.ExpandLess
@@ -86,9 +88,10 @@ import com.maitre.island.clauwn.ClauWnState
 import com.maitre.island.clauwn.QUICK_PROMPTS
 import com.maitre.island.media.MediaRepository
 import com.maitre.island.media.MediaState
+import com.maitre.island.messages.IncomingMessage
 import kotlinx.coroutines.delay
 
-enum class IslandMode { Collapsed, Media, ClauWn }
+enum class IslandMode { Collapsed, Media, ClauWn, Message }
 
 val Accent = Color(0xFFD97757)
 private val Muted = Color(0xFF9A9A9A)
@@ -104,6 +107,8 @@ fun Island(
     mode: IslandMode,
     media: MediaState?,
     clauwn: ClauWnState,
+    message: IncomingMessage?,
+    onOpenMessage: (IncomingMessage) -> Unit,
     onModeChange: (IslandMode) -> Unit,
     onCapture: (region: Boolean, prompt: String) -> Unit,
     onResetClauWn: () -> Unit,
@@ -130,6 +135,7 @@ fun Island(
                     onModeChange(
                         when {
                             clauwn !is ClauWnState.Idle -> IslandMode.ClauWn
+                            message != null -> IslandMode.Message
                             media != null -> IslandMode.Media
                             else -> IslandMode.ClauWn
                         }
@@ -144,6 +150,16 @@ fun Island(
                 onCollapse = { onModeChange(IslandMode.Collapsed) },
                 onOpenApp = onOpenApp,
             )
+
+            IslandMode.Message -> if (message != null) {
+                MessagePanel(
+                    message = message,
+                    onOpen = { onOpenMessage(message) },
+                    onClose = { onModeChange(IslandMode.Collapsed) },
+                )
+            } else {
+                CollapsedPill(media, clauwn, onTap = {}, onLongPress = { onModeChange(IslandMode.ClauWn) })
+            }
 
             IslandMode.ClauWn -> ClauWnPanel(
                 state = clauwn,
@@ -335,6 +351,65 @@ private fun Progress(media: MediaState) {
 private fun formatTime(ms: Long): String {
     val s = (ms / 1000).coerceAtLeast(0)
     return "%d:%02d".format(s / 60, s % 60)
+}
+
+// ---------- Aperçu d'un message reçu ----------
+
+@Composable
+private fun MessagePanel(message: IncomingMessage, onOpen: () -> Unit, onClose: () -> Unit) {
+    Row(
+        Modifier
+            .width(344.dp)
+            .clickable(onClick = onOpen)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // Photo du contact (ou icône de l'appli), avec la petite icône de l'appli en badge.
+        Box(Modifier.size(46.dp)) {
+            val main = message.avatar ?: message.appIcon
+            BitmapCircle(main, 44.dp)
+            if (message.avatar != null && message.appIcon != null) {
+                Box(Modifier.align(Alignment.BottomEnd)) {
+                    BitmapCircle(message.appIcon, 18.dp)
+                }
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    message.sender, color = Color.White, fontWeight = FontWeight.SemiBold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(message.appName, color = Muted, fontSize = 11.sp, maxLines = 1)
+            }
+            if (message.text.isNotEmpty()) {
+                Text(
+                    message.text, color = Color(0xFFDDDDDD), fontSize = 13.sp, lineHeight = 18.sp,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        IconButton(onClick = onClose, modifier = Modifier.size(32.dp)) {
+            Icon(Icons.Rounded.Close, "Fermer", tint = Muted, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+@Composable
+private fun BitmapCircle(bitmap: Bitmap?, size: Dp) {
+    val image = remember(bitmap) { bitmap?.asImageBitmap() }
+    Box(
+        Modifier.size(size).clip(CircleShape).background(Raised),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (image != null) {
+            Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        } else {
+            Icon(Icons.Rounded.ChatBubble, null, tint = Accent, modifier = Modifier.size(size / 2))
+        }
+    }
 }
 
 // ---------- Panneau ClauWn ----------

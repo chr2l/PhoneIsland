@@ -9,6 +9,7 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -33,6 +34,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,7 +47,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -52,6 +59,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.graphics.drawable.toBitmap
+import com.maitre.island.messages.MessageSource
+import com.maitre.island.messages.MessageSources
 import com.maitre.island.Prefs
 import com.maitre.island.clauwn.ClaudeAppShare
 import com.maitre.island.overlay.IslandService
@@ -110,7 +120,7 @@ private fun SetupScreen(tick: Int) {
         Step(
             done = notif,
             title = "2. Accès aux notifications",
-            body = "Permet de voir et contrôler la musique ou la vidéo en cours (Spotify, YouTube, Deezer…).",
+            body = "Permet de voir et contrôler la musique en cours, et d'afficher dans l'île les messages reçus (WhatsApp, SMS, Gmail…).",
             action = "Autoriser",
         ) { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
 
@@ -171,9 +181,12 @@ private fun SetupScreen(tick: Int) {
             Text("$offset dp depuis le haut", color = Muted, fontSize = 13.sp)
         }
 
+        MessagesSection(tick)
+
         Section("Utilisation") {
             Text(
-                "• Touche l'île : média (ou ClauWn si rien ne joue)\n" +
+                "• Un message arrive : l'île s'élargit 6 secondes. Touche-la pour ouvrir la conversation\n" +
+                    "• Touche l'île : média (ou ClauWn si rien ne joue)\n" +
                     "• Appui long : ClauWn directement\n" +
                     "• Touche à côté : l'île se replie",
                 color = Muted, fontSize = 14.sp,
@@ -182,6 +195,77 @@ private fun SetupScreen(tick: Int) {
         Spacer(Modifier.height(24.dp))
     }
 }
+
+@Composable
+private fun MessagesSection(tick: Int) {
+    val ctx = LocalContext.current
+    var on by remember { mutableStateOf(Prefs.messagesEnabled(ctx)) }
+    var hideLocked by remember { mutableStateOf(Prefs.hideWhenLocked(ctx)) }
+    // Les applis installées d'abord, puis les autres (grisées).
+    val sources = remember(tick) {
+        MessageSources.known
+            .map { it to appIcon(ctx, it) }
+            .sortedBy { (_, icon) -> icon == null }
+    }
+
+    Section("5. Aperçu des messages") {
+        Text(
+            "Quand un message arrive, l'île s'élargit et montre l'appli, l'expéditeur et le début du texte. " +
+                "Choisis les applis concernées.",
+            color = Muted, fontSize = 14.sp,
+        )
+        ToggleRow("Activer l'aperçu", null, on, enabled = true) {
+            on = it
+            Prefs.setMessagesEnabled(ctx, it)
+        }
+        ToggleRow("Masquer le texte si le téléphone est verrouillé", null, hideLocked, enabled = on) {
+            hideLocked = it
+            Prefs.setHideWhenLocked(ctx, it)
+        }
+        Spacer(Modifier.height(4.dp))
+        sources.forEach { (source, icon) ->
+            SourceToggle(source, icon, installed = icon != null, enabled = on)
+        }
+        SourceToggle(MessageSources.others, null, installed = true, enabled = on)
+    }
+}
+
+@Composable
+private fun SourceToggle(source: MessageSource, icon: ImageBitmap?, installed: Boolean, enabled: Boolean) {
+    val ctx = LocalContext.current
+    var checked by remember(source.id) { mutableStateOf(Prefs.sourceEnabled(ctx, source.id)) }
+    val label = if (installed) source.label else "${source.label} (pas installée)"
+    ToggleRow(label, icon, checked, enabled = enabled && installed) {
+        checked = it
+        Prefs.setSourceEnabled(ctx, source.id, it)
+    }
+}
+
+@Composable
+private fun ToggleRow(label: String, icon: ImageBitmap?, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.45f),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Image(icon, null, Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)))
+            Spacer(Modifier.width(10.dp))
+        }
+        Text(label, color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            enabled = enabled,
+            colors = SwitchDefaults.colors(checkedTrackColor = Accent),
+        )
+    }
+}
+
+/** Icône de la première version installée de l'appli, ou null si elle n'est pas sur le téléphone. */
+private fun appIcon(ctx: Context, source: MessageSource): ImageBitmap? =
+    source.packages.firstNotNullOfOrNull { pkg ->
+        runCatching { ctx.packageManager.getApplicationIcon(pkg).toBitmap(96, 96).asImageBitmap() }.getOrNull()
+    }
 
 @Composable
 private fun Step(done: Boolean, title: String, body: String, action: String, onClick: () -> Unit) {
