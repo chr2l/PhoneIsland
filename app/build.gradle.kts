@@ -13,13 +13,29 @@ android {
         // takeScreenshot() côté AccessibilityService demande l'API 30
         minSdk = 30
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        // Numéro de version qui monte à chaque build GitHub (obligatoire pour les mises à jour).
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
+        versionName = "0.1." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
+    }
+
+    // Clé de signature fixe : fournie par les secrets GitHub (jamais dans le dépôt).
+    // KEYSTORE_FILE = chemin du fichier .jks, KEYSTORE_PASSWORD = mot de passe, alias « island ».
+    val keystoreFile = System.getenv("KEYSTORE_FILE")
+    signingConfigs {
+        if (keystoreFile != null) {
+            create("release") {
+                storeFile = file(keystoreFile)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = "island"
+                keyPassword = System.getenv("KEYSTORE_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (keystoreFile != null) signingConfig = signingConfigs.getByName("release")
         }
     }
     compileOptions {
