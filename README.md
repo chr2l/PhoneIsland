@@ -20,7 +20,8 @@ Une pilule noire qui entoure la caméra frontale et s'ouvre en panneau, comme su
    - autorise l'**accès aux notifications** ;
    - si Android affiche « Paramètre restreint » : Infos de l'appli → ⋮ → *Autoriser les paramètres restreints*, puis recommence ;
    - si la pilule est un peu décalée : appui long dessus puis glisser, ou curseurs dans l'appli.
-3. Nothing OS peut tuer les services en arrière-plan : Paramètres → Batterie → Island → *Aucune restriction*.
+3. **Mises à jour** : bouton « Mettre à jour » en haut de l'appli (la première fois, autorise Island à installer des applis).
+4. Nothing OS peut tuer les services en arrière-plan : Paramètres → Batterie → Island → *Aucune restriction*.
 
 ## Architecture
 
