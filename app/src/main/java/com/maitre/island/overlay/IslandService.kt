@@ -12,6 +12,8 @@ import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.View
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
 import android.view.accessibility.AccessibilityEvent
@@ -47,6 +49,8 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -79,12 +83,17 @@ class IslandService : AccessibilityService() {
     private var dragDx = 0f
     private var dragDy = 0f
 
+    /** Une appli a masqué la barre d'état (vidéo, photo en plein écran, jeu…). */
+    private val statusBarHidden = MutableStateFlow(false)
+    private val landscape = MutableStateFlow(false)
+
     override fun onServiceConnected() {
         Prefs.load(this)
         wm = getSystemService(WindowManager::class.java)
         showIsland()
         scope.launch { Prefs.adjust.collect { placeIsland() } }
         watchWindowSize()
+        watchFullscreen()
         watchMessages()
         watchLive()
         systemEvents = SystemEvents(this).also { it.start() }
@@ -96,6 +105,7 @@ class IslandService : AccessibilityService() {
     /** Rotation, changement de résolution… : on recalcule la position de la caméra. */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        landscape.value = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
         if (::islandParams.isInitialized) placeIsland()
     }
 
@@ -172,6 +182,11 @@ class IslandService : AccessibilityService() {
                 if (ev.action == MotionEvent.ACTION_OUTSIDE) mode.value = IslandMode.Collapsed
                 false
             }
+        }
+        // La barre d'état disparaît quand une appli passe en plein écran : on le sait via les insets.
+        view.setOnApplyWindowInsetsListener { v, insets ->
+            statusBarHidden.value = !insets.isVisible(WindowInsets.Type.statusBars())
+            v.onApplyWindowInsets(insets)
         }
         owner.attach(view)
         placeIsland(apply = false)
@@ -256,6 +271,23 @@ class IslandService : AccessibilityService() {
         dragDy = 0f
         Prefs.setAdjust(this, moved)
         placeIsland()
+    }
+
+    /** Vidéo ou média en plein écran (ou téléphone en paysage) : l'île se cache. */
+    private fun watchFullscreen() {
+        landscape.value = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        scope.launch {
+            combine(statusBarHidden, landscape, Prefs.hideInFullscreen) { hidden, land, on -> on && (hidden || land) }
+                .distinctUntilChanged()
+                .collect { hide ->
+                    if (hide) mode.value = IslandMode.Collapsed
+                    islandView?.visibility = if (hide) View.INVISIBLE else View.VISIBLE
+                    // Cachée : les touches passent à travers, vers la vidéo.
+                    islandParams.flags = if (hide) islandParams.flags or LayoutParams.FLAG_NOT_TOUCHABLE
+                    else islandParams.flags and LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+                    refreshLayout()
+                }
+        }
     }
 
     private fun refreshLayout() {
