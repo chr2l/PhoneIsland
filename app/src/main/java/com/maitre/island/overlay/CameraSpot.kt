@@ -24,6 +24,8 @@ data class CameraSpot(
     val holeHeight: Int,
     /** true si la position vient vraiment de l'encoche déclarée par le téléphone. */
     val detected: Boolean,
+    /** Encoche telle que déclarée par Android (pour le diagnostic dans l'appli). */
+    val raw: String = "",
 ) {
     companion object {
         fun find(c: Context): CameraSpot {
@@ -34,7 +36,10 @@ data class CameraSpot(
 
             val top = runCatching { display.cutout?.boundingRectTop }.getOrNull()
             if (top != null && !top.isEmpty) {
-                return CameraSpot(top.centerX(), top.centerY(), size.x, top.width(), top.height(), detected = true)
+                // Caméra presque au milieu (cas du Nothing et de la plupart des téléphones) :
+                // on centre exactement sur l'écran, l'encoche déclarée n'est pas toujours précise.
+                val cx = if (kotlin.math.abs(top.exactCenterX() - size.x / 2f) < size.x * 0.12f) size.x / 2 else top.centerX()
+                return CameraSpot(cx, top.centerY(), size.x, top.width(), top.height(), detected = true, raw = top.toShortString())
             }
             return CameraSpot(size.x / 2, statusBarHeight(c) / 2, size.x, 0, 0, detected = false)
         }
