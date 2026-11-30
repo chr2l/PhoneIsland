@@ -79,6 +79,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.maitre.island.live.IslandAlert
@@ -99,7 +102,7 @@ const val PILL_PADDING_DP = 6f
 const val PILL_IDLE_DP = 96f
 /** Largeur de la pilule « large » (musique, activité en direct) à 100 %. */
 const val PILL_WIDE_DP = 196f
-/** Taille de la fenêtre quand l'île est ouverte (panneaux de 344 dp + ombre). */
+/** Taille de la fenêtre quand l'île est ouverte, à 100 % (panneaux de 344 dp + ombre). */
 const val EXPANDED_WINDOW_W_DP = 380f
 const val EXPANDED_WINDOW_H_DP = 340f
 
@@ -130,7 +133,7 @@ fun Island(
 ) {
     val expanded = mode != IslandMode.Collapsed
     val corner by animateDpAsState(
-        if (expanded) 36.dp else (PILL_HEIGHT_DP * scale / 2f).dp,
+        if (expanded) (36 * scale).dp else (PILL_HEIGHT_DP * scale / 2f).dp,
         spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
         label = "corner",
     )
@@ -147,6 +150,9 @@ fun Island(
     ) {
       // Morphing façon « capsule » : la forme noire s'étire avec un ressort doux,
       // l'ancien contenu s'efface vite et le nouveau apparaît en fondu + léger zoom.
+      // Curseur « Taille » : tout le contenu de l'île (pilule ET panneaux ouverts) est mis à l'échelle.
+      val base = LocalDensity.current
+      CompositionLocalProvider(LocalDensity provides Density(base.density * scale, base.fontScale)) {
       AnimatedContent(
         targetState = mode,
         transitionSpec = {
@@ -159,11 +165,11 @@ fun Island(
       ) { target ->
       Column(horizontalAlignment = Alignment.CenterHorizontally) {
         // Île ouverte : on laisse le trou de la caméra au-dessus du contenu.
-        if (target != IslandMode.Collapsed) Spacer(Modifier.height((cameraClearDp - 12f).coerceAtLeast(0f).dp))
+        if (target != IslandMode.Collapsed) Spacer(Modifier.height(((cameraClearDp - 12f * scale) / scale).coerceAtLeast(0f).dp))
         when (target) {
             IslandMode.Collapsed -> CollapsedPill(
                 media = media,
-                scale = scale,
+                scale = 1f, // déjà appliqué via LocalDensity
                 onTap = {
                     when {
                         message != null -> onModeChange(IslandMode.Message)
@@ -179,13 +185,13 @@ fun Island(
             IslandMode.Live -> if (live != null) {
                 LivePanel(live, onTap = { onLiveTap(live, it) }, onClose = { onModeChange(IslandMode.Collapsed) })
             } else {
-                CollapsedPill(media, scale, onTap = {}, onDrag = onDrag, onDragEnd = onDragEnd)
+                CollapsedPill(media, 1f, onTap = {}, onDrag = onDrag, onDragEnd = onDragEnd)
             }
 
             IslandMode.Alert -> if (alert != null) {
                 AlertPanel(alert, onClose = { onModeChange(IslandMode.Collapsed) })
             } else {
-                CollapsedPill(media, scale, onTap = {}, onDrag = onDrag, onDragEnd = onDragEnd, live = live)
+                CollapsedPill(media, 1f, onTap = {}, onDrag = onDrag, onDragEnd = onDragEnd, live = live)
             }
 
             IslandMode.Media -> MediaPanel(
@@ -201,9 +207,10 @@ fun Island(
                     onClose = { onModeChange(IslandMode.Collapsed) },
                 )
             } else {
-                CollapsedPill(media, scale, onTap = {}, onDrag = onDrag, onDragEnd = onDragEnd)
+                CollapsedPill(media, 1f, onTap = {}, onDrag = onDrag, onDragEnd = onDragEnd)
             }
         }
+      }
       }
       }
     }
