@@ -23,14 +23,30 @@ data class IslandStyle(
     val glow: Boolean = false,
     /** Arrondi des coins, de 20 % (presque carré) à 100 % (capsule). */
     val roundPct: Int = 100,
-    /** Épaisseur de la pilule repliée, avant le curseur « Taille ». */
+    /** Hauteur de la pilule fermée, avant le curseur « Taille ». */
     val pillHeightDp: Int = DEFAULT_PILL_HEIGHT_DP,
     /** Animation : 0 douce, 1 rebond, 2 rapide, 3 sans. */
     val animation: Int = 0,
     val opacityPct: Int = 100,
+    /** Largeur de la pilule fermée sans rien en cours, puis avec musique ou activité. */
+    val idleWidthDp: Int = 84,
+    val wideWidthDp: Int = 150,
+    /** Largeur de l'île ouverte. */
+    val openWidthDp: Int = 330,
+    /** Hauteur de l'île ouverte : 0 compacte, 1 normale, 2 aérée. */
+    val openSpacing: Int = 1,
+    /** Fond selon ce qui est affiché : 0 couleur de l'île, 1 couleur de l'image, 2 aucun fond. */
+    val bgMusic: Int = 0,
+    val bgMessage: Int = 0,
+    val bgCall: Int = 0,
+    val bgLive: Int = 0,
+    /** Gros boutons (lecture, décrocher…) : 0 ronds, 1 carrés arrondis, 2 sans fond. */
+    val buttonShape: Int = 0,
+    /** Barre de progression : 0 curseur, 1 barre fine, 2 barre épaisse. */
+    val progressStyle: Int = 0,
 )
 
-const val DEFAULT_PILL_HEIGHT_DP = 36
+const val DEFAULT_PILL_HEIGHT_DP = 30
 
 /** Réglages persistants (SharedPreferences privées). */
 object Prefs {
@@ -71,32 +87,57 @@ object Prefs {
 
     fun setStyle(c: Context, st: IslandStyle) {
         style.value = st
-        sp(c).edit()
-            .putInt("style_bg", st.background)
-            .putInt("style_accent", st.accent)
-            .putInt("style_border", st.border)
-            .putBoolean("style_glow", st.glow)
-            .putInt("style_round", st.roundPct)
-            .putInt("style_height", st.pillHeightDp)
-            .putInt("style_anim", st.animation)
-            .putInt("style_opacity", st.opacityPct)
-            .apply()
+        val e = sp(c).edit()
+        STYLE_INTS.forEach { (key, get) -> e.putInt(key, get(st)) }
+        e.putBoolean("style_glow", st.glow).remove("style_height").apply()
     }
+
+    /** Clé de sauvegarde de chaque réglage entier de l'apparence. */
+    private val STYLE_INTS: List<Pair<String, (IslandStyle) -> Int>> = listOf(
+        "style_bg" to { it.background },
+        "style_accent" to { it.accent },
+        "style_border" to { it.border },
+        "style_round" to { it.roundPct },
+        "style_pill_h" to { it.pillHeightDp },
+        "style_anim" to { it.animation },
+        "style_opacity" to { it.opacityPct },
+        "style_idle_w" to { it.idleWidthDp },
+        "style_wide_w" to { it.wideWidthDp },
+        "style_open_w" to { it.openWidthDp },
+        "style_open_sp" to { it.openSpacing },
+        "style_bg_music" to { it.bgMusic },
+        "style_bg_msg" to { it.bgMessage },
+        "style_bg_call" to { it.bgCall },
+        "style_bg_live" to { it.bgLive },
+        "style_buttons" to { it.buttonShape },
+        "style_progress" to { it.progressStyle },
+    )
 
     fun resetStyle(c: Context) = setStyle(c, IslandStyle())
 
     fun load(c: Context) {
         val p = sp(c)
         val d = IslandStyle()
+        fun int(key: String, def: Int) = p.getInt(key, def)
         style.value = IslandStyle(
-            p.getInt("style_bg", d.background),
-            p.getInt("style_accent", d.accent),
-            p.getInt("style_border", d.border),
-            p.getBoolean("style_glow", d.glow),
-            p.getInt("style_round", d.roundPct),
-            p.getInt("style_height", d.pillHeightDp),
-            p.getInt("style_anim", d.animation),
-            p.getInt("style_opacity", d.opacityPct),
+            background = int("style_bg", d.background),
+            accent = int("style_accent", d.accent),
+            border = int("style_border", d.border),
+            glow = p.getBoolean("style_glow", d.glow),
+            roundPct = int("style_round", d.roundPct),
+            pillHeightDp = int("style_pill_h", d.pillHeightDp),
+            animation = int("style_anim", d.animation),
+            opacityPct = int("style_opacity", d.opacityPct),
+            idleWidthDp = int("style_idle_w", d.idleWidthDp),
+            wideWidthDp = int("style_wide_w", d.wideWidthDp),
+            openWidthDp = int("style_open_w", d.openWidthDp),
+            openSpacing = int("style_open_sp", d.openSpacing),
+            bgMusic = int("style_bg_music", d.bgMusic),
+            bgMessage = int("style_bg_msg", d.bgMessage),
+            bgCall = int("style_bg_call", d.bgCall),
+            bgLive = int("style_bg_live", d.bgLive),
+            buttonShape = int("style_buttons", d.buttonShape),
+            progressStyle = int("style_progress", d.progressStyle),
         )
         hideInFullscreen.value = p.getBoolean("hide_fullscreen", true)
         swipeSwitch.value = p.getBoolean("swipe_switch", true)

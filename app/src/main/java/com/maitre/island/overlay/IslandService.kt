@@ -53,7 +53,6 @@ import com.maitre.island.ui.IslandTheme
 import com.maitre.island.ui.EXPANDED_WINDOW_H_DP
 import com.maitre.island.ui.EXPANDED_WINDOW_W_DP
 import com.maitre.island.ui.PILL_PADDING_DP
-import com.maitre.island.ui.PILL_WIDE_DP
 import com.maitre.island.ui.pillSlots
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
@@ -119,8 +118,8 @@ class IslandService : AccessibilityService() {
         wm = getSystemService(WindowManager::class.java)
         showIsland()
         scope.launch { Prefs.adjust.collect { placeIsland() } }
-        // L'épaisseur de la pilule change son centre : on la recentre sur la caméra.
-        scope.launch { Prefs.style.map { it.pillHeightDp }.distinctUntilChanged().drop(1).collect { placeIsland() } }
+        // La hauteur et la largeur de la pilule changent son centre et sa zone tactile : on la recentre sur la caméra.
+        scope.launch { Prefs.style.map { it.pillHeightDp to it.wideWidthDp }.distinctUntilChanged().drop(1).collect { placeIsland() } }
         watchTouchability()
         watchFullscreen()
         watchMessages()
@@ -413,7 +412,7 @@ class IslandService : AccessibilityService() {
         islandParams.x = (spot.centerX - w / 2f + adj.xDp * d + dragDx).roundToInt()
         islandParams.y = (spot.centerY - pillCenter + adj.yDp * d + dragDy).roundToInt()
         // Zone tactile = la pilule repliée (largeur max), centrée au même endroit.
-        val tw = (PILL_WIDE_DP * adj.scale + 2 * PILL_PADDING_DP) * d
+        val tw = (Prefs.style.value.wideWidthDp * adj.scale + 2 * PILL_PADDING_DP) * d
         val th = (ph * adj.scale + 2 * PILL_PADDING_DP) * d
         touchParams.width = tw.roundToInt()
         touchParams.height = th.roundToInt()
