@@ -14,6 +14,24 @@ data class PillAdjust(val xDp: Int = 0, val yDp: Int = 0, val sizePct: Int = DEF
     val scale: Float get() = sizePct / 100f
 }
 
+/** Apparence de l'île (indices dans les palettes de ui/IslandLook.kt). */
+data class IslandStyle(
+    val background: Int = 0,
+    val accent: Int = 0,
+    /** Contour : 0 aucun, 1 fin, 2 épais. */
+    val border: Int = 0,
+    val glow: Boolean = false,
+    /** Arrondi des coins, de 20 % (presque carré) à 100 % (capsule). */
+    val roundPct: Int = 100,
+    /** Épaisseur de la pilule repliée, avant le curseur « Taille ». */
+    val pillHeightDp: Int = DEFAULT_PILL_HEIGHT_DP,
+    /** Animation : 0 douce, 1 rebond, 2 rapide, 3 sans. */
+    val animation: Int = 0,
+    val opacityPct: Int = 100,
+)
+
+const val DEFAULT_PILL_HEIGHT_DP = 36
+
 /** Réglages persistants (SharedPreferences privées). */
 object Prefs {
     private fun sp(c: Context) = c.getSharedPreferences("island", Context.MODE_PRIVATE)
@@ -32,8 +50,38 @@ object Prefs {
         sp(c).edit().putBoolean("hide_fullscreen", on).apply()
     }
 
+    /** Apparence de l'île, observée en direct par l'overlay et l'aperçu. */
+    val style = MutableStateFlow(IslandStyle())
+
+    fun setStyle(c: Context, st: IslandStyle) {
+        style.value = st
+        sp(c).edit()
+            .putInt("style_bg", st.background)
+            .putInt("style_accent", st.accent)
+            .putInt("style_border", st.border)
+            .putBoolean("style_glow", st.glow)
+            .putInt("style_round", st.roundPct)
+            .putInt("style_height", st.pillHeightDp)
+            .putInt("style_anim", st.animation)
+            .putInt("style_opacity", st.opacityPct)
+            .apply()
+    }
+
+    fun resetStyle(c: Context) = setStyle(c, IslandStyle())
+
     fun load(c: Context) {
         val p = sp(c)
+        val d = IslandStyle()
+        style.value = IslandStyle(
+            p.getInt("style_bg", d.background),
+            p.getInt("style_accent", d.accent),
+            p.getInt("style_border", d.border),
+            p.getBoolean("style_glow", d.glow),
+            p.getInt("style_round", d.roundPct),
+            p.getInt("style_height", d.pillHeightDp),
+            p.getInt("style_anim", d.animation),
+            p.getInt("style_opacity", d.opacityPct),
+        )
         hideInFullscreen.value = p.getBoolean("hide_fullscreen", true)
         adjust.value = PillAdjust(p.getInt("pill_x_dp", 0), p.getInt("pill_y_dp", 0), p.getInt("island_size_pct", DEFAULT_SIZE_PCT))
     }
