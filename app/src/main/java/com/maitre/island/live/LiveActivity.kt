@@ -6,7 +6,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /** Types d'activités « en direct » lues dans les notifications. */
-enum class LiveKind { Call, Alarm, Navigation, Timer, Ride, Stopwatch, Download }
+/** L'ordre compte : en premier, le plus important (affiché si plusieurs activités en même temps). */
+enum class LiveKind { Call, Alarm, Navigation, Timer, Workout, Ride, Grocery, Payment, Assistant, Stopwatch, Backup, Download }
 
 /** Un bouton repris de la notification (Répéter, Arrêter, Annuler…). */
 data class LiveAction(val label: String, val intent: PendingIntent)
@@ -33,6 +34,10 @@ data class LiveActivity(
     val decline: PendingIntent? = null,
     val actions: List<LiveAction> = emptyList(),
     val open: PendingIntent? = null,
+    /** Activité passagère (réponse d'IA prête, commande drive prête…) : disparaît à cette heure, ou quand on la ferme. */
+    val until: Long? = null,
+    /** L'île s'ouvre quelques secondes à l'arrivée, comme pour un message. */
+    val pop: Boolean = false,
 )
 
 /** Petites animations passagères (quelques secondes). */
@@ -56,7 +61,7 @@ object LiveRepository {
     private val all = LinkedHashMap<String, LiveActivity>()
 
     private val _current = MutableStateFlow<LiveActivity?>(null)
-    /** L'activité la plus importante du moment (appel > alarme > Maps > minuteur > VTC > chrono > téléchargement). */
+    /** L'activité la plus importante du moment (ordre de LiveKind : appel > alarme > Maps > minuteur…). */
     val current: StateFlow<LiveActivity?> = _current
 
     private val _alert = MutableStateFlow<IslandAlert?>(null)
@@ -68,6 +73,12 @@ object LiveRepository {
     fun put(a: LiveActivity) {
         all[a.key] = a
         pick()
+    }
+
+    /** Retire les activités passagères arrivées à expiration. */
+    @Synchronized
+    fun expire(now: Long = System.currentTimeMillis()) {
+        if (all.values.removeAll { it.until != null && it.until <= now }) pick()
     }
 
     @Synchronized
@@ -107,5 +118,7 @@ sealed interface LiveTap {
     data object Open : LiveTap
     data object Answer : LiveTap
     data object Decline : LiveTap
+    /** Fermer pour de bon une activité passagère (IA, drive). */
+    data object Dismiss : LiveTap
     data class Action(val action: LiveAction) : LiveTap
 }

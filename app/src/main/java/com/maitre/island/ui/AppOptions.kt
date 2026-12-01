@@ -192,12 +192,16 @@ private fun LiveOptionsContent(feature: LiveFeature) {
         }
     } else {
         Section("Comportement") {
-            if (feature.canRing) {
+            if (feature.canRing || feature.canPop) {
                 ToggleRow(
-                    if (feature == LiveFeature.Calls) "Ouvrir l'île quand ça sonne" else "Ouvrir l'île quand l'alarme sonne",
+                    when (feature) {
+                        LiveFeature.Calls -> "Ouvrir l'île quand ça sonne"
+                        LiveFeature.Alarms -> "Ouvrir l'île quand l'alarme sonne"
+                        else -> "Ouvrir l'île quand c'est prêt"
+                    },
                     null, autoOpen, enabled = true,
                 ) { feature.setAutoOpen(ctx, it); changed() }
-                Hint("Désactivé : l'activité reste dans la petite pilule, touche-la pour voir les boutons.")
+                Hint("Désactivé : l'activité reste dans la petite pilule, touche-la pour voir le détail.")
             }
             ToggleRow("Toucher la pilule ouvre l'appli", null, tapApp, enabled = true) {
                 feature.setTapOpensApp(ctx, it); changed()
@@ -208,6 +212,8 @@ private fun LiveOptionsContent(feature: LiveFeature) {
                     LiveFeature.Navigation -> "Maps ou Waze"
                     LiveFeature.Rides -> "Uber, Deliveroo…"
                     LiveFeature.Timers, LiveFeature.Alarms -> "l'Horloge"
+                    LiveFeature.Claude, LiveFeature.ChatGpt, LiveFeature.Gemini, LiveFeature.OtherAi -> "l'appli d'IA"
+                    LiveFeature.Workout -> "l'appli de sport"
                     else -> "l'appli concernée"
                 } + ", au lieu du panneau de l'île."
             )

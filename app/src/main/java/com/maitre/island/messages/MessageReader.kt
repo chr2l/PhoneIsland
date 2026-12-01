@@ -10,6 +10,8 @@ import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import androidx.core.graphics.drawable.toBitmap
 import com.maitre.island.Prefs
+import com.maitre.island.live.LiveFeature
+import com.maitre.island.live.LiveReader
 
 /** Transforme une notification Android en message à afficher, ou null si on l'ignore. */
 object MessageReader {
@@ -33,6 +35,8 @@ object MessageReader {
         if (n.flags and Notification.FLAG_ONGOING_EVENT != 0) return null
         // Appels et alarmes ont leur propre affichage (voir live/LiveReader).
         if (n.category == Notification.CATEGORY_CALL || n.category == Notification.CATEGORY_ALARM) return null
+        // IA et drives de courses : affichés comme activité, pas comme message.
+        if (LiveReader.ownsPackage(ctx, pkg)) return null
 
         val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)
         val looksLikeMessage = style != null ||
@@ -46,9 +50,13 @@ object MessageReader {
         val opts = MessageOptions.load(ctx, sourceId)
 
         // Ne pas déranger : si Android coupe cette notification, l'île aussi.
+        var rank: NotificationListenerService.Ranking? = null
         if (ranking != null) {
             val r = NotificationListenerService.Ranking()
-            if (ranking.getRanking(sbn.key, r) && !r.matchesInterruptionFilter()) return null
+            if (ranking.getRanking(sbn.key, r)) {
+                if (!r.matchesInterruptionFilter()) return null
+                rank = r
+            }
         }
 
         val extras = n.extras
@@ -93,9 +101,9 @@ object MessageReader {
             .getOrNull() ?: source?.label ?: pkg
         val appIcon = runCatching { pm.getApplicationIcon(pkg).toSmallBitmap() }.getOrNull()
 
-        if (Prefs.hideWhenLocked(ctx) && ctx.getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
-            text = "Nouveau message"
-        }
+        val hidden = Prefs.hideWhenLocked(ctx) && ctx.getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        if (hidden) text = "Nouveau message"
+        val withActions = !hidden && LiveFeature.QuickReplies.isOn(ctx)
         when (opts.content) {
             MessageContent.All -> Unit
             MessageContent.SenderOnly -> text = "Nouveau message"
@@ -119,8 +127,32 @@ object MessageReader {
             showMs = opts.seconds * 1000L,
             vibrate = opts.vibrate,
             tapOpens = opts.tapOpens,
+            quickReply = if (withActions) quickReply(n, rank) else null,
+            actions = if (withActions) otherActions(n) else emptyList(),
         )
     }
+
+    private val DEFAULT_REPLIES = listOf("👍", "Ok", "J'arrive")
+
+    /** Le bouton « Répondre » de la notification (champ de texte), avec les réponses suggérées par Android. */
+    private fun quickReply(n: Notification, rank: NotificationListenerService.Ranking?): QuickReply? {
+        val action = n.actions.orEmpty().firstOrNull { it.actionIntent != null && it.isReply() } ?: return null
+        val inputs = action.remoteInputs ?: return null
+        val suggested = runCatching { rank?.smartReplies.orEmpty() }.getOrDefault(emptyList()) +
+            inputs.flatMap { it.choices.orEmpty().toList() }
+        val replies = suggested.map { it.toString().trim() }.filter { it.isNotEmpty() && it.length <= 24 }.distinct()
+        return QuickReply(action.actionIntent, inputs, replies.ifEmpty { DEFAULT_REPLIES }.take(3))
+    }
+
+    /** Boutons sans texte à taper : J'aime, Archiver, Marquer comme lu… (le « Répondre » à texte est à part). */
+    private fun otherActions(n: Notification): List<MessageAction> =
+        n.actions.orEmpty()
+            .filter { it.actionIntent != null && !it.isReply() && !it.title.isNullOrBlank() }
+            .map { MessageAction(it.title.toString().trim(), it.actionIntent) }
+            .take(2)
+
+    private fun Notification.Action.isReply() =
+        remoteInputs.orEmpty().any { it.allowFreeFormInput || !it.choices.isNullOrEmpty() }
 
     fun forget(key: String) = synchronized(lastSeen) { lastSeen.remove(key) }
 
