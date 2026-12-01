@@ -167,8 +167,9 @@ private fun SetupScreen(tick: Int, resumed: Boolean) {
                 when (tab) {
                     Tab.Home -> HomeTab(tick, a11y, notif) { tabIndex = it.ordinal }
                     Tab.Island -> {
-                        TabTitle("Position de l'île", "Pendant que tu es sur cet onglet, l'île a un contour orange pour bien la voir.")
+                        TabTitle("L'île", "Position et apparence. Sur cet onglet, l'île a un contour pour bien la voir.")
                         PositionSection(tick)
+                        AppearanceSection()
                     }
                     Tab.Messages -> {
                         TabTitle("Messages", "Montre dans l'île les messages qui arrivent.")
@@ -272,7 +273,7 @@ private fun HomeTab(tick: Int, a11y: Boolean, notif: Boolean, goTo: (Tab) -> Uni
     val messagesOn = remember(tick) { Prefs.messagesEnabled(ctx) }
     val liveOn = remember(tick) { LiveFeature.entries.count { it.isOn(ctx) } }
     Section("Raccourcis") {
-        ShortcutRow(Tab.Island, "Position et taille de l'île") { goTo(Tab.Island) }
+        ShortcutRow(Tab.Island, "Position, taille et apparence") { goTo(Tab.Island) }
         ShortcutRow(Tab.Messages, if (messagesOn) "Aperçu activé" else "Aperçu désactivé") { goTo(Tab.Messages) }
         ShortcutRow(Tab.Live, "$liveOn sur ${LiveFeature.entries.size} activées") { goTo(Tab.Live) }
     }
