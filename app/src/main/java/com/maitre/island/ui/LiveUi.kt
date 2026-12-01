@@ -33,6 +33,8 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.Euro
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Headphones
@@ -92,6 +94,8 @@ private fun LiveKind.icon(): ImageVector = when (this) {
     LiveKind.Workout -> Icons.Rounded.FitnessCenter
     LiveKind.Assistant -> Icons.Rounded.AutoAwesome
     LiveKind.Grocery -> Icons.Rounded.ShoppingCart
+    LiveKind.Payment -> Icons.Rounded.Euro
+    LiveKind.Backup -> Icons.Rounded.CloudUpload
 }
 
 private fun LiveKind.color(): Color = when (this) {
@@ -102,11 +106,13 @@ private fun LiveKind.color(): Color = when (this) {
     LiveKind.Workout -> Green
     LiveKind.Assistant -> Accent
     LiveKind.Grocery -> Orange
+    LiveKind.Payment -> Green
+    LiveKind.Backup -> Blue
 }
 
 /** Pas de valeur à afficher mais quelque chose avance (téléchargement qui démarre, IA qui répond). */
 private fun LiveActivity.spinning(value: String) =
-    (kind == LiveKind.Download && (progress == null || progress < 0f || value.isEmpty())) ||
+    ((kind == LiveKind.Download || kind == LiveKind.Backup) && (progress == null || progress < 0f || value.isEmpty())) ||
         (kind == LiveKind.Assistant && until == null && value.isEmpty())
 
 /** Heure actuelle, rafraîchie deux fois par seconde (pour les chronos). */
@@ -135,7 +141,7 @@ private fun liveValue(live: LiveActivity): String {
         val now = rememberNow()
         return formatClock(if (live.countDown) base - now else now - base)
     }
-    if (live.kind == LiveKind.Download && live.progress != null && live.progress >= 0f) {
+    if ((live.kind == LiveKind.Download || live.kind == LiveKind.Backup) && live.progress != null && live.progress >= 0f) {
         return "${(live.progress * 100).toInt()} %"
     }
     return live.short

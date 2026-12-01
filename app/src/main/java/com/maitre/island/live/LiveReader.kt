@@ -36,8 +36,10 @@ object LiveReader {
     private val WORKOUT = setOf(
         "com.hevy", "io.strongapp.strong", "je.fit", "com.github.jamesgay.fitnotes", "com.fitbod.fitbod",
         "com.boostcamp.app", "com.gymshark.training", "app.liftosaur", "com.stronglifts.app",
+        "com.strava", "com.runtastic.android", "com.nike.plusgps", "com.adidas.app", "com.decathlon.coach",
+        "com.freeletics.lite", "com.basic.fit", "com.fitnesspark.app",
     )
-    private val WORKOUT_HINT = Regex("hevy|strong|workout|gym|lift|musc", RegexOption.IGNORE_CASE)
+    private val WORKOUT_HINT = Regex("hevy|strong|workout|gym|lift|musc|fitness|training|strava|runtastic", RegexOption.IGNORE_CASE)
     private val REST_WORDS = Regex("repos|rest|récup|recup", RegexOption.IGNORE_CASE)
 
     /** Assistants IA, chacun avec son interrupteur. */
@@ -45,13 +47,42 @@ object LiveReader {
         "com.anthropic.claude" to LiveFeature.Claude,
         "com.openai.chatgpt" to LiveFeature.ChatGpt,
         "com.google.android.apps.bard" to LiveFeature.Gemini,
+        "com.microsoft.copilot" to LiveFeature.OtherAi,
+        "ai.perplexity.app.android" to LiveFeature.OtherAi,
+        "ai.mistral.chat" to LiveFeature.OtherAi,
+        "com.deepseek.chat" to LiveFeature.OtherAi,
+        "ai.x.grok" to LiveFeature.OtherAi,
+        "com.facebook.stella" to LiveFeature.OtherAi, // Meta AI
     )
 
     /** Drives et applis de courses : reconnus à un morceau de leur nom de paquet. */
     private val GROCERY = listOf(
         "leclerc", "carrefour", "auchan", "intermarche", "mousquetaires", "systemeu", "coursesu",
         "monoprix", "franprix", "chronodrive", "lidl", "casino", "houra", "picard", "grandfrais",
+        "cora", "netto", "aldi", "biocoop", "naturalia", "greenweez", "lagranderecre",
     )
+    /** Restauration à emporter (click & collect). */
+    private val FOOD = listOf(
+        "burgerking", "bkfr", "mcdonalds", "mcdo", "kfc", "subway", "dominos", "pizzahut", "quickrestaurants",
+        "starbucks", "fiveguys", "otacos", "tacobell", "pokawa", "paul", "columbus", "toogoodtogo",
+    )
+
+    /** Paiements et épargne : montant reçu / envoyé / acheté. */
+    private val PAYMENT = listOf(
+        "paypal", "bitstack", "blip", "lydia", "sumeria", "revolut", "lunchr", "n26", "transferwise",
+        "boursorama", "fortuneo", "hellobank", "coinbase", "binance", "kraken", "trading212", "wero", "paylib",
+        "swile", "stackinsat", "deblock", "meria", "trade_republic", "traderepublic",
+    )
+
+    /** Sauvegarde et synchronisation des photos. */
+    private val BACKUP = listOf("immich", "nextcloud", "photoprism", "syncthing", "seafile")
+    private val PHOTO_APPS = setOf("com.google.android.apps.photos", "io.ente.photos")
+    private val AMOUNT = Regex("""[-+]?\d+(?:[ .,]\d+)*\s?(?:€|eur\b|\$|usd\b|btc\b|sats?\b)|[€$]\s?\d+(?:[.,]\d+)?""", RegexOption.IGNORE_CASE)
+    private const val PAYMENT_MS = 10 * 60_000L
+
+    /** Navigation / aide à la conduite reconnue à son nom (Roole, Coyote…). */
+    private val NAV_HINT = listOf("roole", "coyote", "waze", "maps", "citymapper", "mappy", "tomtom", "magicearth", "navigation", "gps")
+
     private val ORDER_WORDS = Regex(
         "commande|retrait|cr[ée]neau|drive|pr[êe]te?|pr[ée]paration|livraison|livreur|colis|order|pick ?up",
         RegexOption.IGNORE_CASE,
@@ -87,7 +118,8 @@ object LiveReader {
      * les laisse de côté pour ne pas les montrer deux fois.
      */
     fun ownsPackage(ctx: Context, pkg: String): Boolean =
-        AI[pkg]?.isOn(ctx) == true || (isGrocery(pkg) && LiveFeature.Groceries.isOn(ctx))
+        AI[pkg]?.isOn(ctx) == true || (isGrocery(pkg) && LiveFeature.Groceries.isOn(ctx)) ||
+            (pkg.matches(FOOD) && LiveFeature.FoodOrders.isOn(ctx)) || (pkg.matches(PAYMENT) && LiveFeature.Payments.isOn(ctx))
 
     fun onRemoved(key: String) {
         synchronized(firstSeen) { firstSeen.remove(key) }
@@ -154,26 +186,44 @@ object LiveReader {
 
             pkg in AI -> assistant(ctx, base, n, AI.getValue(pkg), ongoing, chrono, hasProgress, progress, max)
 
-            isGrocery(pkg) ->
-                if (LiveFeature.Groceries.isOn(ctx) && (ongoing || ORDER_WORDS.containsMatchIn("$title $text"))) {
-                    val big = ex.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim().orEmpty()
-                    base.copy(
-                        kind = LiveKind.Grocery,
-                        text = big.ifEmpty { text },
-                        short = (SLOT.find(title) ?: SLOT.find(big.ifEmpty { text }))?.value?.replace(" ", "").orEmpty(),
-                        progress = if (max > 0) progress else null,
+            isGrocery(pkg) -> order(ctx, base, n, LiveFeature.Groceries, ongoing, progress, max)
+
+            pkg.matches(FOOD) -> order(ctx, base, n, LiveFeature.FoodOrders, ongoing, progress, max)
+
+            pkg.matches(PAYMENT) ->
+                if (LiveFeature.Payments.isOn(ctx) && !ongoing) {
+                    val amount = (AMOUNT.find(title) ?: AMOUNT.find(text))?.value?.trim()
+                    if (amount == null) null else base.copy(
+                        kind = LiveKind.Payment,
+                        short = amount,
+                        image = runCatching { n.getLargeIcon()?.loadDrawable(ctx)?.small() }.getOrNull(),
                         actions = actions(n),
-                        until = if (ongoing) null else System.currentTimeMillis() + GROCERY_MS,
-                        pop = !ongoing,
+                        until = System.currentTimeMillis() + PAYMENT_MS,
+                        pop = true,
                     )
                 } else null
 
-            ongoing && (n.category == Notification.CATEGORY_NAVIGATION || pkg in NAVIGATION) ->
+            ongoing && (pkg.matches(BACKUP) || pkg in PHOTO_APPS) ->
+                if (LiveFeature.Immich.isOn(ctx)) {
+                    base.copy(
+                        kind = LiveKind.Backup,
+                        title = title.ifEmpty { "Sauvegarde des photos" },
+                        progress = if (max > 0) progress else if (indeterminate) -1f else null,
+                        actions = actions(n).take(1),
+                    )
+                } else null
+
+            ongoing && (n.category == Notification.CATEGORY_NAVIGATION || pkg in NAVIGATION || pkg.matches(NAV_HINT)) ->
                 if (LiveFeature.Navigation.isOn(ctx)) {
+                    // Maps et Waze mettent l'heure d'arrivée et le temps restant dans le sous-texte.
+                    val sub = ex.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim().orEmpty()
+                    val main = ex.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
                     base.copy(
                         kind = LiveKind.Navigation,
-                        short = (DISTANCE.find(title) ?: DISTANCE.find(text))?.value.orEmpty(),
+                        text = listOf(main, sub).filter { it.isNotEmpty() }.distinct().joinToString(" · "),
+                        short = (DISTANCE.find(title) ?: DISTANCE.find(main))?.value.orEmpty(),
                         image = runCatching { n.getLargeIcon()?.loadDrawable(ctx)?.small() }.getOrNull(),
+                        actions = actions(n).take(1), // « Quitter » la navigation
                     )
                 } else null
 
@@ -259,7 +309,28 @@ object LiveReader {
     private fun isWorkout(pkg: String, n: Notification) =
         pkg in WORKOUT || n.category == "workout" || (WORKOUT_HINT.containsMatchIn(pkg) && !isClock(pkg, n))
 
-    private fun isGrocery(pkg: String) = pkg.split('.').any { seg -> GROCERY.any { seg.contains(it, ignoreCase = true) } }
+    /** Drive de courses ou commande à emporter : statut et créneau, gardé 2 h si la notification n'est pas permanente. */
+    private fun order(
+        ctx: Context, base: LiveActivity, n: Notification, feature: LiveFeature,
+        ongoing: Boolean, progress: Float, max: Int,
+    ): LiveActivity? {
+        if (!feature.isOn(ctx) || !(ongoing || ORDER_WORDS.containsMatchIn("${base.title} ${base.text}"))) return null
+        val big = n.extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim().orEmpty()
+        val body = big.ifEmpty { base.text }
+        return base.copy(
+            kind = LiveKind.Grocery,
+            text = body,
+            short = (SLOT.find(base.title) ?: SLOT.find(body))?.value?.replace(" ", "").orEmpty(),
+            progress = if (max > 0) progress else null,
+            actions = actions(n),
+            until = if (ongoing) null else System.currentTimeMillis() + GROCERY_MS,
+            pop = !ongoing,
+        )
+    }
+
+    private fun String.matches(names: List<String>) = split('.').any { seg -> names.any { seg.contains(it, ignoreCase = true) } }
+
+    private fun isGrocery(pkg: String) = pkg.matches(GROCERY)
 
     private fun isClock(pkg: String, n: Notification) =
         pkg in CLOCKS || pkg.contains("clock", ignoreCase = true) || n.category == "stopwatch"

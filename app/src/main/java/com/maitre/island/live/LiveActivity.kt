@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.StateFlow
 
 /** Types d'activités « en direct » lues dans les notifications. */
 /** L'ordre compte : en premier, le plus important (affiché si plusieurs activités en même temps). */
-enum class LiveKind { Call, Alarm, Navigation, Timer, Workout, Ride, Grocery, Assistant, Stopwatch, Download }
+enum class LiveKind { Call, Alarm, Navigation, Timer, Workout, Ride, Grocery, Payment, Assistant, Stopwatch, Backup, Download }
 
 /** Un bouton repris de la notification (Répéter, Arrêter, Annuler…). */
 data class LiveAction(val label: String, val intent: PendingIntent)
