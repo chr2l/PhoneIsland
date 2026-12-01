@@ -7,7 +7,12 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.IconButton
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -100,64 +105,74 @@ private fun SetupScreen(tick: Int) {
     val ctx = LocalContext.current
     val a11y = remember(tick) { isAccessibilityEnabled(ctx) }
     val notif = remember(tick) { NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName) }
+    // Écran de détail d'une appli ou d'une activité (null = écran principal).
+    var target by remember { mutableStateOf<OptionsTarget?>(null) }
+    BackHandler(enabled = target != null) { target = null }
+    val mainScroll = rememberScrollState()
+    val detailScroll = remember(target) { ScrollState(0) }
 
     Column(
         Modifier
             .fillMaxSize()
             .background(Color.Black)
             .safeDrawingPadding()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(if (target == null) mainScroll else detailScroll)
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Spacer(Modifier.height(24.dp))
-        Text("Island", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold)
-        Text("Ta Dynamic Island pour Nothing Phone (3a) Pro", color = Muted)
+        val shown = target
+        if (shown != null) {
+            OptionsScreen(shown, onBack = { target = null })
+        } else {
+            Spacer(Modifier.height(24.dp))
+            Text("Island", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+            Text("Ta Dynamic Island pour Nothing Phone (3a) Pro", color = Muted)
 
-        Step(
-            done = a11y,
-            title = "1. Service d'accessibilité",
-            body = "Affiche l'île autour de la caméra, par-dessus les autres applis.",
-            action = "Activer",
-        ) { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            Step(
+                done = a11y,
+                title = "1. Service d'accessibilité",
+                body = "Affiche l'île autour de la caméra, par-dessus les autres applis.",
+                action = "Activer",
+            ) { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
 
-        Step(
-            done = notif,
-            title = "2. Accès aux notifications",
-            body = "Permet de voir et contrôler la musique en cours, et d'afficher dans l'île les messages reçus (WhatsApp, SMS, Gmail…).",
-            action = "Autoriser",
-        ) { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+            Step(
+                done = notif,
+                title = "2. Accès aux notifications",
+                body = "Permet de voir et contrôler la musique en cours, et d'afficher dans l'île les messages reçus (WhatsApp, SMS, Gmail…).",
+                action = "Autoriser",
+            ) { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
 
-        Section("« Paramètre restreint » ?") {
-            Text(
-                "Si l'appli est installée hors Play Store, Android bloque ces deux réglages. " +
-                    "Ouvre les infos de l'appli, menu ⋮, puis « Autoriser les paramètres restreints ».",
-                color = Muted, fontSize = 14.sp,
-            )
-            TextButton(onClick = {
-                ctx.startActivity(
-                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))
+            Section("« Paramètre restreint » ?") {
+                Text(
+                    "Si l'appli est installée hors Play Store, Android bloque ces deux réglages. " +
+                        "Ouvre les infos de l'appli, menu ⋮, puis « Autoriser les paramètres restreints ».",
+                    color = Muted, fontSize = 14.sp,
                 )
-            }) { Text("Infos de l'appli") }
-        }
+                TextButton(onClick = {
+                    ctx.startActivity(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))
+                    )
+                }) { Text("Infos de l'appli") }
+            }
 
-        UpdateSection(tick)
+            UpdateSection(tick)
 
-        PositionSection(tick)
+            PositionSection(tick)
 
-        MessagesSection(tick)
+            MessagesSection(tick) { target = it }
 
-        LiveSection(tick)
+            LiveSection(tick) { target = OptionsTarget.Live(it) }
 
-        Section("Utilisation") {
-            Text(
-                "• Un message arrive : l'île s'élargit 6 secondes. Touche-la pour ouvrir la conversation\n" +
-                    "• Appel, minuteur, Maps, Uber… : visibles dans la pilule. Touche-la pour les détails\n" +
-                    "• Touche l'île : contrôles de la musique en cours\n" +
-                    "• Appui long puis glisser : déplacer l'île\n" +
-                    "• Touche à côté : l'île se replie",
-                color = Muted, fontSize = 14.sp,
-            )
+            Section("Utilisation") {
+                Text(
+                    "• Un message arrive : l'île s'élargit quelques secondes (réglable par appli). Touche-la pour ouvrir la conversation\n" +
+                        "• Appel, minuteur, Maps, Uber… : visibles dans la pilule. Touche-la pour les détails\n" +
+                        "• Touche l'île : contrôles de la musique en cours\n" +
+                        "• Appui long puis glisser : déplacer l'île\n" +
+                        "• Touche à côté : l'île se replie",
+                    color = Muted, fontSize = 14.sp,
+                )
+            }
         }
         Spacer(Modifier.height(24.dp))
     }
@@ -254,7 +269,7 @@ private fun AdjustSlider(label: String, value: Int, range: IntRange, unit: Strin
 }
 
 @Composable
-private fun MessagesSection(tick: Int) {
+private fun MessagesSection(tick: Int, onOptions: (OptionsTarget) -> Unit) {
     val ctx = LocalContext.current
     var on by remember { mutableStateOf(Prefs.messagesEnabled(ctx)) }
     var hideLocked by remember { mutableStateOf(Prefs.hideWhenLocked(ctx)) }
@@ -268,7 +283,7 @@ private fun MessagesSection(tick: Int) {
     Section("4. Aperçu des messages") {
         Text(
             "Quand un message arrive, l'île s'élargit et montre l'appli, l'expéditeur et le début du texte. " +
-                "Choisis les applis concernées.",
+                "Choisis les applis concernées, et touche ⚙ pour régler chacune (durée, texte masqué, photo…).",
             color = Muted, fontSize = 14.sp,
         )
         ToggleRow("Activer l'aperçu", null, on, enabled = true) {
@@ -281,27 +296,40 @@ private fun MessagesSection(tick: Int) {
         }
         Spacer(Modifier.height(4.dp))
         sources.forEach { (source, icon) ->
-            SourceToggle(source, icon, installed = icon != null, enabled = on)
+            SourceToggle(source, icon, installed = icon != null, enabled = on) { onOptions(OptionsTarget.Message(source, icon)) }
         }
-        SourceToggle(MessageSources.others, null, installed = true, enabled = on)
+        SourceToggle(MessageSources.others, null, installed = true, enabled = on) {
+            onOptions(OptionsTarget.Message(MessageSources.others, null))
+        }
     }
 }
 
 @Composable
-private fun SourceToggle(source: MessageSource, icon: ImageBitmap?, installed: Boolean, enabled: Boolean) {
+private fun SourceToggle(source: MessageSource, icon: ImageBitmap?, installed: Boolean, enabled: Boolean, onOptions: () -> Unit) {
     val ctx = LocalContext.current
     var checked by remember(source.id) { mutableStateOf(Prefs.sourceEnabled(ctx, source.id)) }
     val label = if (installed) source.label else "${source.label} (pas installée)"
-    ToggleRow(label, icon, checked, enabled = enabled && installed) {
+    ToggleRow(label, icon, checked, enabled = enabled && installed, onOptions = onOptions.takeIf { checked }) {
         checked = it
         Prefs.setSourceEnabled(ctx, source.id, it)
     }
 }
 
 @Composable
-internal fun ToggleRow(label: String, icon: ImageBitmap?, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+internal fun ToggleRow(
+    label: String,
+    icon: ImageBitmap?,
+    checked: Boolean,
+    enabled: Boolean,
+    onOptions: (() -> Unit)? = null,
+    onChange: (Boolean) -> Unit,
+) {
+    val canOpen = onOptions != null && enabled
     Row(
-        Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.45f),
+        Modifier
+            .fillMaxWidth()
+            .alpha(if (enabled) 1f else 0.45f)
+            .then(if (canOpen) Modifier.clickable { onOptions?.invoke() } else Modifier),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
@@ -309,6 +337,11 @@ internal fun ToggleRow(label: String, icon: ImageBitmap?, checked: Boolean, enab
             Spacer(Modifier.width(10.dp))
         }
         Text(label, color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        if (canOpen) {
+            IconButton(onClick = { onOptions?.invoke() }) {
+                Icon(Icons.Rounded.Settings, "Options de $label", tint = Muted, modifier = Modifier.size(20.dp))
+            }
+        }
         Switch(
             checked = checked,
             onCheckedChange = onChange,

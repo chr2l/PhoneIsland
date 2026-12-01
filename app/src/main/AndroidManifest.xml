@@ -4,6 +4,7 @@
     <!-- Nom et batterie des écouteurs Bluetooth (demandé dans l'appli) -->
     <!-- Bouton « Mettre à jour » : télécharger la dernière version et l'installer -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />

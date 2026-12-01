@@ -30,7 +30,7 @@ private val SettingsMuted = Color(0xFF9A9A9A)
 
 /** Section « Activités en direct » de l'écran de l'appli : un interrupteur par activité. */
 @Composable
-fun LiveSection(tick: Int) {
+fun LiveSection(tick: Int, onOptions: (LiveFeature) -> Unit) {
     val ctx = LocalContext.current
     var permTick by remember { mutableIntStateOf(0) }
     val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permTick++ }
@@ -42,11 +42,11 @@ fun LiveSection(tick: Int) {
     Section("6. Activités en direct") {
         Text(
             "En plus de la musique et des messages, l'île peut afficher ces activités. " +
-                "Elles utilisent l'accès aux notifications (étape 2).",
+                "Elles utilisent l'accès aux notifications (étape 2). Touche ⚙ pour régler chacune.",
             color = SettingsMuted, fontSize = 14.sp,
         )
         LiveFeature.entries.forEach { feature ->
-            FeatureToggle(feature)
+            FeatureToggle(feature) { onOptions(feature) }
             when {
                 feature == LiveFeature.Bluetooth && !btOk -> PermissionHint(
                     "Android demande l'autorisation « Appareils à proximité » pour lire le nom des écouteurs.",
@@ -63,11 +63,11 @@ fun LiveSection(tick: Int) {
 }
 
 @Composable
-private fun FeatureToggle(feature: LiveFeature) {
+private fun FeatureToggle(feature: LiveFeature, onOptions: () -> Unit) {
     val ctx = LocalContext.current
     var on by remember(feature) { mutableStateOf(feature.isOn(ctx)) }
     Column {
-        ToggleRow(feature.label, null, on, enabled = true) {
+        ToggleRow(feature.label, null, on, enabled = true, onOptions = onOptions.takeIf { on && feature.hasOptions }) {
             on = it
             feature.set(ctx, it)
         }
