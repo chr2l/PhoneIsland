@@ -66,6 +66,22 @@ object Prefs {
         sp(c).edit().putBoolean("hide_fullscreen", on).apply()
     }
 
+    /** Glisser à gauche / à droite sur la pilule pour passer d'une activité à l'autre. */
+    val swipeSwitch = MutableStateFlow(true)
+
+    fun setSwipeSwitch(c: Context, on: Boolean) {
+        swipeSwitch.value = on
+        sp(c).edit().putBoolean("swipe_switch", on).apply()
+    }
+
+    /** Ne pas montrer dans la pilule ce qui vient de l'appli ouverte (Maps quand on est dans Maps…). */
+    val hideForeground = MutableStateFlow(true)
+
+    fun setHideForeground(c: Context, on: Boolean) {
+        hideForeground.value = on
+        sp(c).edit().putBoolean("hide_foreground", on).apply()
+    }
+
     /** Apparence de l'île, observée en direct par l'overlay et l'aperçu. */
     val style = MutableStateFlow(IslandStyle())
 
@@ -124,6 +140,8 @@ object Prefs {
             progressStyle = int("style_progress", d.progressStyle),
         )
         hideInFullscreen.value = p.getBoolean("hide_fullscreen", true)
+        swipeSwitch.value = p.getBoolean("swipe_switch", true)
+        hideForeground.value = p.getBoolean("hide_foreground", true)
         adjust.value = PillAdjust(p.getInt("pill_x_dp", 0), p.getInt("pill_y_dp", 0), p.getInt("island_size_pct", DEFAULT_SIZE_PCT))
     }
 
