@@ -12,6 +12,9 @@ import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.view.Gravity
 import android.view.MotionEvent
+import kotlin.math.hypot
+import android.view.ViewConfiguration
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
@@ -73,9 +76,14 @@ class IslandService : AccessibilityService() {
     private val mode = MutableStateFlow(IslandMode.Collapsed)
     private var systemEvents: SystemEvents? = null
 
-    /** Déplacement en cours avec le doigt (pixels), pas encore enregistré. */
-    private var bigWindow = false
-    private var windowMode = IslandMode.Collapsed
+    /**
+     * Petite fenêtre invisible posée sur la pilule repliée : elle reçoit la touche et le glisser.
+     * La grande fenêtre (dessin) ne change JAMAIS de taille : plus de clignotement, et l'île
+     * s'ouvre symétriquement depuis la caméra. Repliée, la grande fenêtre laisse passer les touches.
+     */
+    private var touchView: View? = null
+    private lateinit var touchParams: LayoutParams
+    private var hidden = false
 
     /** Hauteur à laisser libre en haut de l'île ouverte pour ne pas cacher le texte sous la caméra. */
     private val cameraClearDp = MutableStateFlow(28f)
@@ -92,7 +100,7 @@ class IslandService : AccessibilityService() {
         wm = getSystemService(WindowManager::class.java)
         showIsland()
         scope.launch { Prefs.adjust.collect { placeIsland() } }
-        watchWindowSize()
+        watchTouchability()
         watchFullscreen()
         watchMessages()
         watchLive()
@@ -113,6 +121,7 @@ class IslandService : AccessibilityService() {
         scope.cancel()
         systemEvents?.stop()
         islandView?.let { wm.removeView(it) }
+        touchView?.let { wm.removeView(it) }
         islandOwner?.destroy()
         islandView = null
         super.onDestroy()
@@ -126,6 +135,7 @@ class IslandService : AccessibilityService() {
             0,
             LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             LayoutParams.FLAG_NOT_FOCUSABLE or
+                LayoutParams.FLAG_NOT_TOUCHABLE or // repliée : les touches traversent
                 LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
                 LayoutParams.FLAG_LAYOUT_IN_SCREEN or
@@ -191,10 +201,75 @@ class IslandService : AccessibilityService() {
             v.onApplyWindowInsets(insets)
         }
         owner.attach(view)
+        touchParams = LayoutParams(
+            0,
+            0,
+            LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            LayoutParams.FLAG_NOT_FOCUSABLE or
+                LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        }
+        val touch = View(this).apply { setOnTouchListener(PillTouch()) }
         placeIsland(apply = false)
         wm.addView(view, islandParams)
+        wm.addView(touch, touchParams)
         islandView = view
         islandOwner = owner
+        touchView = touch
+    }
+
+    /** Touche courte = ouvrir. Appui long (vibration) puis glisser = déplacer l'île. */
+    private inner class PillTouch : View.OnTouchListener {
+        private var startX = 0f
+        private var startY = 0f
+        private var dragging = false
+        private var cancelled = false
+        private var longPress: Runnable? = null
+
+        override fun onTouch(v: View, ev: MotionEvent): Boolean {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    startX = ev.rawX
+                    startY = ev.rawY
+                    dragging = false
+                    cancelled = false
+                    longPress = Runnable {
+                        dragging = true
+                        v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    }.also { v.postDelayed(it, ViewConfiguration.getLongPressTimeout().toLong()) }
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = ev.rawX - startX
+                    val dy = ev.rawY - startY
+                    if (dragging) dragBy(dx, dy)
+                    else if (hypot(dx, dy) > ViewConfiguration.get(v.context).scaledTouchSlop) {
+                        cancelled = true
+                        longPress?.let(v::removeCallbacks)
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    longPress?.let(v::removeCallbacks)
+                    if (dragging) endDrag()
+                    else if (!cancelled && ev.actionMasked == MotionEvent.ACTION_UP) onPillTap()
+                    dragging = false
+                }
+            }
+            return true
+        }
+    }
+
+    private fun onPillTap() {
+        mode.value = when {
+            MessageRepository.current.value != null -> IslandMode.Message
+            LiveRepository.current.value != null -> IslandMode.Live
+            MediaRepository.state.value != null -> IslandMode.Media
+            else -> return
+        }
     }
 
     /**
@@ -208,22 +283,22 @@ class IslandService : AccessibilityService() {
         val spot = CameraSpot.find(this)
         val adj = Prefs.adjust.value
         val d = resources.displayMetrics.density
-        val w: Float
-        val h: Float
-        if (bigWindow) {
-            w = EXPANDED_WINDOW_W_DP * adj.scale * d
-            val tall = windowMode == IslandMode.Media || windowMode == IslandMode.Live
-            h = (if (tall) EXPANDED_WINDOW_H_DP else EXPANDED_WINDOW_H_DP / 2f) * adj.scale * d
-        } else {
-            w = (PILL_WIDE_DP * adj.scale + 2 * PILL_PADDING_DP) * d
-            h = (PILL_HEIGHT_DP * adj.scale + 2 * PILL_PADDING_DP) * d
-        }
+        // Grande fenêtre de dessin : taille fixe, assez grande pour le plus grand panneau.
+        val w = EXPANDED_WINDOW_W_DP * adj.scale * d
+        val h = EXPANDED_WINDOW_H_DP * adj.scale * d
         islandParams.width = w.roundToInt()
         islandParams.height = h.roundToInt()
         // Centre de la pilule (repliée) depuis le haut de notre fenêtre.
         val pillCenter = (PILL_PADDING_DP + PILL_HEIGHT_DP / 2f * adj.scale) * d
         islandParams.x = (spot.centerX - w / 2f + adj.xDp * d + dragDx).roundToInt()
         islandParams.y = (spot.centerY - pillCenter + adj.yDp * d + dragDy).roundToInt()
+        // Zone tactile = la pilule repliée (largeur max), centrée au même endroit.
+        val tw = (PILL_WIDE_DP * adj.scale + 2 * PILL_PADDING_DP) * d
+        val th = (PILL_HEIGHT_DP * adj.scale + 2 * PILL_PADDING_DP) * d
+        touchParams.width = tw.roundToInt()
+        touchParams.height = th.roundToInt()
+        touchParams.x = (spot.centerX - tw / 2f + adj.xDp * d + dragDx).roundToInt()
+        touchParams.y = islandParams.y
         // Île ouverte : le contenu commence sous le trou de la caméra (+ 4 dp de marge).
         // Bas du trou, en dp depuis le haut de l'île (si l'île a été descendue, la caméra est plus haut).
         val holeBottom = PILL_HEIGHT_DP / 2f * adj.scale - adj.yDp + spot.holeHeight / 2f / d
@@ -231,28 +306,22 @@ class IslandService : AccessibilityService() {
         if (apply) refreshLayout()
     }
 
-    /** Agrandit la fenêtre AVANT l'ouverture, et ne la rétrécit qu'APRÈS la fermeture animée. */
-    private fun watchWindowSize() {
-        var shrinkJob: Job? = null
-        scope.launch {
-            mode.collect { m ->
-                shrinkJob?.cancel()
-                if (m != IslandMode.Collapsed) {
-                    if (!bigWindow || windowMode != m) {
-                        bigWindow = true
-                        windowMode = m
-                        placeIsland()
-                    }
-                } else if (bigWindow) {
-                    shrinkJob = launch {
-                        delay(WINDOW_SHRINK_DELAY_MS)
-                        bigWindow = false
-                        placeIsland()
-                    }
-                }
-            }
-        }
+    /**
+     * Ouverte : la grande fenêtre reçoit les touches (boutons du panneau) et la petite s'efface.
+     * Repliée : l'inverse. Seuls les drapeaux changent, jamais la taille : pas de clignotement.
+     */
+    private fun watchTouchability() {
+        scope.launch { mode.collect { applyTouchability() } }
     }
+
+    private fun applyTouchability() {
+        val expanded = mode.value != IslandMode.Collapsed
+        islandParams.flags = islandParams.flags.withFlag(LayoutParams.FLAG_NOT_TOUCHABLE, hidden || !expanded)
+        touchParams.flags = touchParams.flags.withFlag(LayoutParams.FLAG_NOT_TOUCHABLE, hidden || expanded)
+        refreshLayout()
+    }
+
+    private fun Int.withFlag(flag: Int, on: Boolean) = if (on) this or flag else this and flag.inv()
 
     /** Appui long + glisser sur la pilule : dx/dy = déplacement total du doigt depuis le début. */
     private fun dragBy(dx: Float, dy: Float) {
@@ -283,17 +352,17 @@ class IslandService : AccessibilityService() {
                 .distinctUntilChanged()
                 .collect { hide ->
                     if (hide) mode.value = IslandMode.Collapsed
+                    hidden = hide
                     islandView?.visibility = if (hide) View.INVISIBLE else View.VISIBLE
                     // Cachée : les touches passent à travers, vers la vidéo.
-                    islandParams.flags = if (hide) islandParams.flags or LayoutParams.FLAG_NOT_TOUCHABLE
-                    else islandParams.flags and LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-                    refreshLayout()
+                    applyTouchability()
                 }
         }
     }
 
     private fun refreshLayout() {
         islandView?.let { wm.updateViewLayout(it, islandParams) }
+        touchView?.let { wm.updateViewLayout(it, touchParams) }
     }
 
     // ---------- Messages ----------
@@ -415,7 +484,6 @@ class IslandService : AccessibilityService() {
 
     private companion object {
         const val MESSAGE_SHOW_MS = 6000L
-        const val WINDOW_SHRINK_DELAY_MS = 500L
         const val ALERT_SHOW_MS = 3500L
     }
 }
