@@ -21,6 +21,9 @@ object Prefs {
     /** Décalage et taille de la pilule, observés en direct par l'overlay. */
     val adjust = MutableStateFlow(PillAdjust())
 
+    /** L'écran de réglages est ouvert : l'île affiche un contour coloré pour être visible sur fond noir. */
+    val editing = MutableStateFlow(false)
+
     /** Cacher l'île pendant une vidéo / un média en plein écran (barre d'état masquée ou paysage). */
     val hideInFullscreen = MutableStateFlow(true)
 

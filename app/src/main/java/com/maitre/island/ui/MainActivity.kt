@@ -85,7 +85,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        Prefs.editing.value = true
         resumeTick.intValue++
+    }
+
+    override fun onPause() {
+        super.onPause()
+        Prefs.editing.value = false
     }
 }
 
