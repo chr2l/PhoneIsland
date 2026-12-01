@@ -100,6 +100,7 @@ class IslandService : AccessibilityService() {
      * s'ouvre symétriquement depuis la caméra. Repliée, la grande fenêtre laisse passer les touches.
      */
     private var touchView: View? = null
+    private var probeView: View? = null
     private lateinit var touchParams: LayoutParams
     private var hidden = false
 
@@ -155,6 +156,7 @@ class IslandService : AccessibilityService() {
         systemEvents?.stop()
         islandView?.let { wm.removeView(it) }
         touchView?.let { wm.removeView(it) }
+        probeView?.let { runCatching { wm.removeView(it) } }
         islandOwner?.destroy()
         islandView = null
         super.onDestroy()
@@ -240,11 +242,6 @@ class IslandService : AccessibilityService() {
                 false
             }
         }
-        // La barre d'état disparaît quand une appli passe en plein écran : on le sait via les insets.
-        view.setOnApplyWindowInsetsListener { v, insets ->
-            statusBarHidden.value = !insets.isVisible(WindowInsets.Type.statusBars())
-            v.onApplyWindowInsets(insets)
-        }
         owner.attach(view)
         touchParams = LayoutParams(
             0,
@@ -266,6 +263,38 @@ class IslandService : AccessibilityService() {
         islandView = view
         islandOwner = owner
         touchView = touch
+        addFullscreenProbe()
+    }
+
+    /**
+     * Détecteur de plein écran : une fenêtre invisible de 1 pixel de large, toute la hauteur,
+     * qui se place SOUS la barre d'état quand elle est visible. Si son haut touche le bord
+     * de l'écran, c'est que la barre d'état a disparu (vidéo, jeu…).
+     * (L'ancienne méthode lisait la barre d'état depuis la fenêtre de l'île elle-même :
+     * sur le téléphone, elle disait « cachée » en permanence.)
+     */
+    private fun addFullscreenProbe() {
+        val params = LayoutParams(
+            1,
+            LayoutParams.MATCH_PARENT,
+            LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCHABLE,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            fitInsetsTypes = WindowInsets.Type.statusBars()
+            isFitInsetsIgnoringVisibility = false
+        }
+        var sawBar = false
+        val loc = IntArray(2)
+        val probe = View(this)
+        probe.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            v.getLocationOnScreen(loc)
+            if (loc[1] > 0) sawBar = true
+            // Sécurité : tant qu'on n'a jamais vu la barre d'état, on ne cache rien.
+            statusBarHidden.value = sawBar && loc[1] <= 0
+        }
+        runCatching { wm.addView(probe, params) }.onSuccess { probeView = probe }
     }
 
     /**
