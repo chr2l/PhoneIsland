@@ -12,6 +12,12 @@ enum class LiveFeature(val key: String, val label: String, val description: Stri
     Ringer("live_ringer", "Mode silencieux", "Petite animation quand tu passes en silencieux, vibreur ou sonnerie."),
     Navigation("live_navigation", "Navigation (Maps, Waze)", "Prochaine direction et distance."),
     Rides("live_rides", "Livraisons et VTC", "Uber, Uber Eats, Deliveroo, Bolt… : le temps d'arrivée en direct."),
+    Workout("live_workout", "Musculation (Hevy, Strong…)", "Séance en cours : exercice, durée et minuteur de repos, avec les boutons de l'appli."),
+    Claude("live_ai_claude", "Claude", "Réponse en cours ou prête, mode vocal : l'île le montre et s'ouvre quand c'est prêt."),
+    ChatGpt("live_ai_chatgpt", "ChatGPT", "Réponse en cours ou prête, mode vocal : l'île le montre et s'ouvre quand c'est prêt."),
+    Gemini("live_ai_gemini", "Gemini", "Réponse en cours ou prête, Gemini Live : l'île le montre et s'ouvre quand c'est prêt."),
+    Groceries("live_groceries", "Drives de courses", "Leclerc, Carrefour, Auchan, Intermarché, Courses U… : statut de la commande et créneau de retrait."),
+    QuickReplies("live_quick_replies", "Actions rapides des messages", "Gmail, Instagram, Messenger, WhatsApp… : réponses en un geste, J'aime, Archiver, Marquer comme lu."),
     Downloads("live_downloads", "Téléchargements", "La progression d'un téléchargement ou d'une installation."),
     ;
 

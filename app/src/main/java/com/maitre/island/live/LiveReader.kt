@@ -6,11 +6,14 @@ import android.app.Person
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
+import android.os.Handler
+import android.os.Looper
 import android.service.notification.StatusBarNotification
 import androidx.core.graphics.drawable.toBitmap
 
 /**
  * Transforme une notification « en cours » (appel, minuteur, Maps, Uber, téléchargement…)
+ * (et quelques notifications passagères : réponse d'IA prête, commande drive prête)
  * en activité à afficher dans la pilule. Tout passe par l'accès aux notifications déjà accordé.
  */
 object LiveReader {
@@ -29,6 +32,38 @@ object LiveReader {
         "com.lyft.android", "com.dd.doordash", "com.justeat.app.fr", "com.ubercab.driver",
     )
 
+    /** Applis de musculation connues ; les autres sont reconnues à leur nom (gym, workout…). */
+    private val WORKOUT = setOf(
+        "com.hevy", "io.strongapp.strong", "je.fit", "com.github.jamesgay.fitnotes", "com.fitbod.fitbod",
+        "com.boostcamp.app", "com.gymshark.training", "app.liftosaur", "com.stronglifts.app",
+    )
+    private val WORKOUT_HINT = Regex("hevy|strong|workout|gym|lift|musc", RegexOption.IGNORE_CASE)
+    private val REST_WORDS = Regex("repos|rest|récup|recup", RegexOption.IGNORE_CASE)
+
+    /** Assistants IA, chacun avec son interrupteur. */
+    private val AI = mapOf(
+        "com.anthropic.claude" to LiveFeature.Claude,
+        "com.openai.chatgpt" to LiveFeature.ChatGpt,
+        "com.google.android.apps.bard" to LiveFeature.Gemini,
+    )
+
+    /** Drives et applis de courses : reconnus à un morceau de leur nom de paquet. */
+    private val GROCERY = listOf(
+        "leclerc", "carrefour", "auchan", "intermarche", "mousquetaires", "systemeu", "coursesu",
+        "monoprix", "franprix", "chronodrive", "lidl", "casino", "houra", "picard", "grandfrais",
+    )
+    private val ORDER_WORDS = Regex(
+        "commande|retrait|cr[ée]neau|drive|pr[êe]te?|pr[ée]paration|livraison|livreur|colis|order|pick ?up",
+        RegexOption.IGNORE_CASE,
+    )
+    private val SLOT = Regex("""\b\d{1,2}\s?h\s?\d{2}\b|\b\d{1,2}\s?h\b|\b\d{1,2}:\d{2}\b""", RegexOption.IGNORE_CASE)
+
+    /** Durée d'affichage d'une activité passagère (réponse d'IA prête, commande prête). */
+    private const val AI_READY_MS = 5 * 60_000L
+    private const val GROCERY_MS = 2 * 60 * 60_000L
+
+    private val handler = Handler(Looper.getMainLooper())
+
     private val ANSWER = Regex("r[ée]pondre|d[ée]crocher|accepter|answer|accept", RegexOption.IGNORE_CASE)
     private val DECLINE = Regex("refuser|raccrocher|terminer|ignorer|decline|reject|hang ?up|\\bend\\b", RegexOption.IGNORE_CASE)
     private val DISTANCE = Regex("""\d+(?:[.,]\d+)?\s?(?:km|m|mi|ft)\b""", RegexOption.IGNORE_CASE)
@@ -41,8 +76,18 @@ object LiveReader {
 
     fun onPosted(ctx: Context, sbn: StatusBarNotification) {
         val a = runCatching { read(ctx, sbn) }.getOrNull()
-        if (a != null) LiveRepository.put(a) else onRemoved(sbn.key)
+        if (a != null) {
+            LiveRepository.put(a)
+            a.until?.let { t -> handler.postDelayed({ LiveRepository.expire() }, (t - System.currentTimeMillis()).coerceAtLeast(0) + 500) }
+        } else onRemoved(sbn.key)
     }
+
+    /**
+     * Les applis que l'île affiche déjà comme activité (IA, drives) : l'aperçu des messages
+     * les laisse de côté pour ne pas les montrer deux fois.
+     */
+    fun ownsPackage(ctx: Context, pkg: String): Boolean =
+        AI[pkg]?.isOn(ctx) == true || (isGrocery(pkg) && LiveFeature.Groceries.isOn(ctx))
 
     fun onRemoved(key: String) {
         synchronized(firstSeen) { firstSeen.remove(key) }
@@ -89,6 +134,37 @@ object LiveReader {
                         countDown = countDown,
                         short = CLOCK_TIME.find("$title $text")?.value.orEmpty(),
                         actions = actions(n),
+                    )
+                } else null
+
+            ongoing && isWorkout(pkg, n) ->
+                if (LiveFeature.Workout.isOn(ctx)) {
+                    val rest = countDown || REST_WORDS.containsMatchIn("$title $text")
+                    base.copy(
+                        kind = LiveKind.Workout,
+                        title = title.ifEmpty { if (rest) "Repos" else "Séance en cours" },
+                        chronoBase = if (chrono) n.`when` else null,
+                        countDown = countDown,
+                        short = if (chrono) "" else CLOCK_TIME.find("$title $text")?.value.orEmpty(),
+                        progress = if (max > 0) progress else null,
+                        image = runCatching { n.getLargeIcon()?.loadDrawable(ctx)?.small() }.getOrNull(),
+                        actions = actions(n),
+                    )
+                } else null
+
+            pkg in AI -> assistant(ctx, base, n, AI.getValue(pkg), ongoing, chrono, hasProgress, progress, max)
+
+            isGrocery(pkg) ->
+                if (LiveFeature.Groceries.isOn(ctx) && (ongoing || ORDER_WORDS.containsMatchIn("$title $text"))) {
+                    val big = ex.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim().orEmpty()
+                    base.copy(
+                        kind = LiveKind.Grocery,
+                        text = big.ifEmpty { text },
+                        short = (SLOT.find(title) ?: SLOT.find(big.ifEmpty { text }))?.value?.replace(" ", "").orEmpty(),
+                        progress = if (max > 0) progress else null,
+                        actions = actions(n),
+                        until = if (ongoing) null else System.currentTimeMillis() + GROCERY_MS,
+                        pop = !ongoing,
                     )
                 } else null
 
@@ -158,6 +234,32 @@ object LiveReader {
             decline = decline,
         )
     }
+
+    /** Claude, ChatGPT, Gemini : réponse en cours (notification permanente) ou réponse prête. */
+    private fun assistant(
+        ctx: Context, base: LiveActivity, n: Notification, feature: LiveFeature,
+        ongoing: Boolean, chrono: Boolean, hasProgress: Boolean, progress: Float, max: Int,
+    ): LiveActivity? {
+        if (!feature.isOn(ctx)) return null
+        if (!ongoing && base.title.isEmpty() && base.text.isEmpty()) return null
+        return base.copy(
+            kind = LiveKind.Assistant,
+            title = base.title.ifEmpty { feature.label },
+            text = base.text.ifEmpty { if (ongoing) "En cours…" else "Réponse prête" },
+            chronoBase = if (ongoing && chrono) n.`when` else null,
+            progress = if (ongoing && hasProgress) (if (max > 0) progress else -1f) else null,
+            short = if (ongoing) "" else "Prêt",
+            image = runCatching { n.getLargeIcon()?.loadDrawable(ctx)?.small() }.getOrNull(),
+            actions = actions(n),
+            until = if (ongoing) null else System.currentTimeMillis() + AI_READY_MS,
+            pop = !ongoing,
+        )
+    }
+
+    private fun isWorkout(pkg: String, n: Notification) =
+        pkg in WORKOUT || n.category == "workout" || (WORKOUT_HINT.containsMatchIn(pkg) && !isClock(pkg, n))
+
+    private fun isGrocery(pkg: String) = pkg.split('.').any { seg -> GROCERY.any { seg.contains(it, ignoreCase = true) } }
 
     private fun isClock(pkg: String, n: Notification) =
         pkg in CLOCKS || pkg.contains("clock", ignoreCase = true) || n.category == "stopwatch"
