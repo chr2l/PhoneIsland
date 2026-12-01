@@ -87,6 +87,11 @@ object LiveRepository {
     }
 
     @Synchronized
+    fun removeWhere(test: (String) -> Boolean) {
+        if (all.keys.removeAll(test)) pick()
+    }
+
+    @Synchronized
     fun clear() {
         all.clear()
         pick()
