@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.content.pm.PackageManager
 import android.telecom.TelecomManager
 import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.PixelFormat
@@ -30,6 +32,7 @@ import com.maitre.island.ADJUST_MAX_DP
 import com.maitre.island.Prefs
 import com.maitre.island.live.LiveActivity
 import com.maitre.island.live.LiveKind
+import com.maitre.island.live.LiveFeature
 import com.maitre.island.live.LiveRepository
 import com.maitre.island.live.LiveTap
 import com.maitre.island.live.SystemEvents
@@ -166,7 +169,7 @@ class IslandService : AccessibilityService() {
                         message = msg,
                         scale = adjust.scale,
                         onOpenMessage = ::openMessage,
-                        onModeChange = { mode.value = it },
+                        onModeChange = ::changeMode,
                         onOpenApp = ::openApp,
                         onDrag = ::dragBy,
                         onDragEnd = ::endDrag,
@@ -310,8 +313,9 @@ class IslandService : AccessibilityService() {
                 }
                 if (LiveRepository.current.value?.ringing == true) return@collect // un appel sonne : priorité
                 mode.value = IslandMode.Message
+                if (msg.vibrate) vibrate()
                 hideJob = launch {
-                    delay(MESSAGE_SHOW_MS)
+                    delay(msg.showMs)
                     if (mode.value == IslandMode.Message) mode.value = IslandMode.Collapsed
                     MessageRepository.dismiss(msg.id)
                 }
@@ -322,6 +326,7 @@ class IslandService : AccessibilityService() {
     private fun openMessage(msg: IncomingMessage) {
         MessageRepository.dismiss(msg.id)
         mode.value = IslandMode.Collapsed
+        if (!msg.tapOpens) return
         val pi = msg.open
         if (pi == null) {
             openApp(msg.packageName)
@@ -352,8 +357,9 @@ class IslandService : AccessibilityService() {
             var wasRinging = false
             LiveRepository.current.collect { live ->
                 val ringing = live?.ringing == true
+                val autoOpen = live != null && LiveFeature.of(live.kind).autoOpen(this@IslandService)
                 when {
-                    ringing -> mode.value = IslandMode.Live
+                    ringing && autoOpen -> mode.value = IslandMode.Live
                     mode.value == IslandMode.Live && (live == null || wasRinging) -> mode.value = IslandMode.Collapsed
                 }
                 wasRinging = ringing
@@ -371,12 +377,29 @@ class IslandService : AccessibilityService() {
                 if (mode.value != IslandMode.Collapsed && mode.value != IslandMode.Alert) return@collect
                 mode.value = IslandMode.Alert
                 hideJob = launch {
-                    delay(ALERT_SHOW_MS)
+                    delay(LiveFeature.of(alert.kind).alertMs(this@IslandService).toLong())
                     if (mode.value == IslandMode.Alert) mode.value = IslandMode.Collapsed
                     LiveRepository.dismissAlert(alert.id)
                 }
             }
         }
+    }
+
+    /** Toucher la pilule : pour Maps, Uber… on peut choisir d'ouvrir l'appli directement. */
+    private fun changeMode(m: IslandMode) {
+        if (m == IslandMode.Live) {
+            val live = LiveRepository.current.value
+            if (live != null && !live.ringing && LiveFeature.of(live.kind).tapOpensApp(this)) {
+                onLiveTap(live, LiveTap.Open)
+                return
+            }
+        }
+        mode.value = m
+    }
+
+    @Suppress("DEPRECATION")
+    private fun vibrate() = runCatching {
+        getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK))
     }
 
     private fun onLiveTap(live: LiveActivity, tap: LiveTap) {
@@ -414,8 +437,6 @@ class IslandService : AccessibilityService() {
     }
 
     private companion object {
-        const val MESSAGE_SHOW_MS = 6000L
         const val WINDOW_SHRINK_DELAY_MS = 500L
-        const val ALERT_SHOW_MS = 3500L
     }
 }
