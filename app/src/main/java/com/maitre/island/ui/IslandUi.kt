@@ -25,6 +25,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -91,6 +93,7 @@ import com.maitre.island.live.LiveTap
 import com.maitre.island.media.MediaRepository
 import com.maitre.island.media.MediaState
 import com.maitre.island.messages.IncomingMessage
+import com.maitre.island.messages.MessageTap
 import kotlinx.coroutines.delay
 import kotlin.math.hypot
 
@@ -132,6 +135,7 @@ fun Island(
     onLiveTap: (LiveActivity, LiveTap) -> Unit = { _, _ -> },
     cameraClearDp: Float = 28f,
     highlight: Boolean = false,
+    onMessageTap: (IncomingMessage, MessageTap) -> Unit = { _, _ -> },
 ) {
     val expanded = mode != IslandMode.Collapsed
     val corner by animateDpAsState(
@@ -209,6 +213,7 @@ fun Island(
                     message = message,
                     onOpen = { onOpenMessage(message) },
                     onClose = { onModeChange(IslandMode.Collapsed) },
+                    onTap = { onMessageTap(message, it) },
                 )
             } else {
                 CollapsedPill(media, 1f, onTap = {}, onDrag = onDrag, onDragEnd = onDragEnd)
@@ -455,10 +460,16 @@ private fun formatTime(ms: Long): String {
 // ---------- Aperçu d'un message reçu ----------
 
 @Composable
-private fun MessagePanel(message: IncomingMessage, onOpen: () -> Unit, onClose: () -> Unit) {
+private fun MessagePanel(
+    message: IncomingMessage,
+    onOpen: () -> Unit,
+    onClose: () -> Unit,
+    onTap: (MessageTap) -> Unit,
+) {
+  Column(Modifier.width(344.dp)) {
     Row(
         Modifier
-            .width(344.dp)
+            .fillMaxWidth()
             .clickable(onClick = onOpen)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -494,6 +505,33 @@ private fun MessagePanel(message: IncomingMessage, onOpen: () -> Unit, onClose: 
             Icon(Icons.Rounded.Close, "Fermer", tint = Muted, modifier = Modifier.size(18.dp))
         }
     }
+    // Actions rapides : réponses en un geste (envoyées tout de suite), puis J'aime, Archiver…
+    val replies = message.quickReply?.suggestions.orEmpty()
+    if (replies.isNotEmpty() || message.actions.isNotEmpty()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            replies.forEach { r -> Chip(r, Accent) { onTap(MessageTap.Reply(r)) } }
+            message.actions.forEach { a -> Chip(a.label, Color.White) { onTap(MessageTap.Action(a)) } }
+        }
+    }
+  }
+}
+
+@Composable
+private fun Chip(label: String, color: Color, onClick: () -> Unit) {
+    Text(
+        label, color = color, fontSize = 13.sp, maxLines = 1,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(Raised)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    )
 }
 
 @Composable

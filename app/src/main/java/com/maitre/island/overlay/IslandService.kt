@@ -4,6 +4,8 @@ import android.accessibilityservice.AccessibilityService
 import android.Manifest
 import android.app.ActivityOptions
 import android.app.PendingIntent
+import android.app.RemoteInput
+import android.os.Bundle
 import android.content.pm.PackageManager
 import android.telecom.TelecomManager
 import android.os.Build
@@ -39,6 +41,7 @@ import com.maitre.island.live.SystemEvents
 import com.maitre.island.media.MediaRepository
 import com.maitre.island.messages.IncomingMessage
 import com.maitre.island.messages.MessageRepository
+import com.maitre.island.messages.MessageTap
 import com.maitre.island.ui.Island
 import com.maitre.island.ui.IslandMode
 import com.maitre.island.ui.IslandTheme
@@ -185,6 +188,7 @@ class IslandService : AccessibilityService() {
                         onLiveTap = ::onLiveTap,
                         cameraClearDp = camClear,
                         highlight = editing,
+                        onMessageTap = ::onMessageTap,
                     )
                   }
                 }
@@ -380,7 +384,8 @@ class IslandService : AccessibilityService() {
                 if (LiveRepository.current.value?.ringing == true) return@collect // un appel sonne : priorité
                 mode.value = IslandMode.Message
                 hideJob = launch {
-                    delay(MESSAGE_SHOW_MS)
+                    // Avec des actions rapides, on laisse un peu plus de temps pour toucher.
+                    delay(if (msg.quickReply != null || msg.actions.isNotEmpty()) MESSAGE_ACTIONS_SHOW_MS else MESSAGE_SHOW_MS)
                     if (mode.value == IslandMode.Message) mode.value = IslandMode.Collapsed
                     MessageRepository.dismiss(msg.id)
                 }
@@ -399,16 +404,33 @@ class IslandService : AccessibilityService() {
         if (!sendPending(pi)) openApp(msg.packageName)
     }
 
+    /** Réponse en un geste ou bouton (J'aime, Archiver…) sous l'aperçu d'un message. */
+    private fun onMessageTap(msg: IncomingMessage, tap: MessageTap) {
+        when (tap) {
+            is MessageTap.Reply -> msg.quickReply?.let { qr ->
+                // Comme si on tapait le texte dans le champ « Répondre » de la notification.
+                val fill = Intent()
+                val results = Bundle().apply { qr.inputs.forEach { putCharSequence(it.resultKey, tap.text) } }
+                RemoteInput.addResultsToIntent(qr.inputs, fill, results)
+                RemoteInput.setResultsSource(fill, RemoteInput.SOURCE_CHOICE)
+                sendPending(qr.intent, fill)
+            }
+            is MessageTap.Action -> sendPending(tap.action.intent)
+        }
+        MessageRepository.dismiss(msg.id)
+        mode.value = IslandMode.Collapsed
+    }
+
     /** Lance l'action d'une notification (ouvrir, décrocher…), même depuis l'arrière-plan. */
-    private fun sendPending(pi: PendingIntent?): Boolean {
+    private fun sendPending(pi: PendingIntent?, fillIn: Intent? = null): Boolean {
         if (pi == null) return false
         return runCatching {
             if (Build.VERSION.SDK_INT >= 34) {
                 val opts = ActivityOptions.makeBasic()
                     .setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
-                pi.send(this, 0, null, null, null, null, opts.toBundle())
+                pi.send(this, 0, fillIn, null, null, null, opts.toBundle())
             } else {
-                pi.send()
+                pi.send(this, 0, fillIn)
             }
         }.isSuccess
     }
@@ -419,10 +441,23 @@ class IslandService : AccessibilityService() {
         // Un appel ou une alarme sonne : l'île s'ouvre toute seule. Fini ou décroché : elle se replie.
         scope.launch {
             var wasRinging = false
+            // Réponse d'IA prête, commande drive prête : l'île s'ouvre quelques secondes, une seule fois.
+            var lastPop = ""
+            var popJob: Job? = null
             LiveRepository.current.collect { live ->
                 val ringing = live?.ringing == true
+                val popId = if (live?.pop == true) "${live.key}|${live.title}|${live.text}" else null
                 when {
                     ringing -> mode.value = IslandMode.Live
+                    popId != null && popId != lastPop && mode.value == IslandMode.Collapsed -> {
+                        lastPop = popId
+                        mode.value = IslandMode.Live
+                        popJob?.cancel()
+                        popJob = launch {
+                            delay(MESSAGE_SHOW_MS)
+                            if (mode.value == IslandMode.Live) mode.value = IslandMode.Collapsed
+                        }
+                    }
                     mode.value == IslandMode.Live && (live == null || wasRinging) -> mode.value = IslandMode.Collapsed
                 }
                 wasRinging = ringing
@@ -455,6 +490,10 @@ class IslandService : AccessibilityService() {
                 if (!sendPending(live.open)) openApp(live.packageName)
             }
             LiveTap.Answer -> if (!sendPending(live.answer)) telecom { it.acceptRingingCall() }
+            LiveTap.Dismiss -> {
+                LiveRepository.remove(live.key)
+                mode.value = IslandMode.Collapsed
+            }
             LiveTap.Decline -> {
                 if (!sendPending(live.decline)) telecom { it.endCall() }
                 mode.value = IslandMode.Collapsed
@@ -484,6 +523,7 @@ class IslandService : AccessibilityService() {
 
     private companion object {
         const val MESSAGE_SHOW_MS = 6000L
+        const val MESSAGE_ACTIONS_SHOW_MS = 9000L
         const val ALERT_SHOW_MS = 3500L
     }
 }
