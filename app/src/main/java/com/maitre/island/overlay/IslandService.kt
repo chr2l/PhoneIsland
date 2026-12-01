@@ -52,7 +52,6 @@ import com.maitre.island.ui.IslandMode
 import com.maitre.island.ui.IslandTheme
 import com.maitre.island.ui.EXPANDED_WINDOW_H_DP
 import com.maitre.island.ui.EXPANDED_WINDOW_W_DP
-import com.maitre.island.ui.PILL_HEIGHT_DP
 import com.maitre.island.ui.PILL_PADDING_DP
 import com.maitre.island.ui.PILL_WIDE_DP
 import kotlinx.coroutines.Job
@@ -62,6 +61,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -108,6 +109,8 @@ class IslandService : AccessibilityService() {
         wm = getSystemService(WindowManager::class.java)
         showIsland()
         scope.launch { Prefs.adjust.collect { placeIsland() } }
+        // L'épaisseur de la pilule change son centre : on la recentre sur la caméra.
+        scope.launch { Prefs.style.map { it.pillHeightDp }.distinctUntilChanged().drop(1).collect { placeIsland() } }
         watchTouchability()
         watchFullscreen()
         watchMessages()
@@ -166,6 +169,7 @@ class IslandService : AccessibilityService() {
                 val alert by LiveRepository.alert.collectAsState()
                 val camClear by cameraClearDp.collectAsState()
                 val editing by Prefs.editing.collectAsState()
+                val style by Prefs.style.collectAsState()
                 val expanded = m != IslandMode.Collapsed
                 IslandTheme {
                   // La fenêtre est plus grande que l'île : l'île est centrée en haut,
@@ -194,6 +198,7 @@ class IslandService : AccessibilityService() {
                         cameraClearDp = camClear,
                         highlight = editing,
                         onMessageTap = ::onMessageTap,
+                        style = style,
                     )
                   }
                 }
@@ -292,26 +297,27 @@ class IslandService : AccessibilityService() {
         val spot = CameraSpot.find(this)
         val adj = Prefs.adjust.value
         val d = resources.displayMetrics.density
+        val ph = Prefs.style.value.pillHeightDp.toFloat()
         // Grande fenêtre de dessin : taille fixe, assez grande pour le plus grand panneau.
         val w = EXPANDED_WINDOW_W_DP * adj.scale * d
         val h = EXPANDED_WINDOW_H_DP * adj.scale * d
         islandParams.width = w.roundToInt()
         islandParams.height = h.roundToInt()
         // Centre de la pilule (repliée) depuis le haut de notre fenêtre.
-        val pillCenter = (PILL_PADDING_DP + PILL_HEIGHT_DP / 2f * adj.scale) * d
+        val pillCenter = (PILL_PADDING_DP + ph / 2f * adj.scale) * d
         islandParams.x = (spot.centerX - w / 2f + adj.xDp * d + dragDx).roundToInt()
         islandParams.y = (spot.centerY - pillCenter + adj.yDp * d + dragDy).roundToInt()
         // Zone tactile = la pilule repliée (largeur max), centrée au même endroit.
         val tw = (PILL_WIDE_DP * adj.scale + 2 * PILL_PADDING_DP) * d
-        val th = (PILL_HEIGHT_DP * adj.scale + 2 * PILL_PADDING_DP) * d
+        val th = (ph * adj.scale + 2 * PILL_PADDING_DP) * d
         touchParams.width = tw.roundToInt()
         touchParams.height = th.roundToInt()
         touchParams.x = (spot.centerX - tw / 2f + adj.xDp * d + dragDx).roundToInt()
         touchParams.y = islandParams.y
         // Île ouverte : le contenu commence sous le trou de la caméra (+ 4 dp de marge).
         // Bas du trou, en dp depuis le haut de l'île (si l'île a été descendue, la caméra est plus haut).
-        val holeBottom = PILL_HEIGHT_DP / 2f * adj.scale - adj.yDp + spot.holeHeight / 2f / d
-        cameraClearDp.value = (holeBottom + 4f).coerceIn(PILL_HEIGHT_DP * adj.scale * 0.6f, 80f)
+        val holeBottom = ph / 2f * adj.scale - adj.yDp + spot.holeHeight / 2f / d
+        cameraClearDp.value = (holeBottom + 4f).coerceIn(ph * adj.scale * 0.6f, 80f)
         if (apply) refreshLayout()
     }
 

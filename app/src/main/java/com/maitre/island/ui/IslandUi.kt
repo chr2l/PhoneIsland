@@ -87,6 +87,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.maitre.island.IslandStyle
 import com.maitre.island.live.IslandAlert
 import com.maitre.island.live.LiveActivity
 import com.maitre.island.live.LiveTap
@@ -136,23 +137,31 @@ fun Island(
     cameraClearDp: Float = 28f,
     highlight: Boolean = false,
     onMessageTap: (IncomingMessage, MessageTap) -> Unit = { _, _ -> },
+    style: IslandStyle = IslandStyle(),
 ) {
     val expanded = mode != IslandMode.Collapsed
+    val look = IslandLook(style)
+    val round = style.roundPct.coerceIn(20, 100) / 100f
     val corner by animateDpAsState(
-        if (expanded) (36 * scale).dp else (PILL_HEIGHT_DP * scale / 2f).dp,
-        spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        if (expanded) (36 * scale * round).dp else (style.pillHeightDp * scale / 2f * round).dp,
+        look.cornerSpec,
         label = "corner",
     )
     val shape = RoundedCornerShape(corner)
+    // Réglages ouverts : contour toujours visible pour repérer l'île sur un fond noir.
+    val borderWidth = if (highlight) 2.dp else look.borderWidth
 
+    CompositionLocalProvider(LocalIslandAccent provides look.accent, LocalPillHeight provides style.pillHeightDp.toFloat()) {
     Box(
         Modifier
             .padding(PILL_PADDING_DP.dp)
-            .shadow(if (expanded) 16.dp else 0.dp, shape)
+            .then(
+                if (style.glow) Modifier.shadow(if (expanded) 18.dp else 10.dp, shape, ambientColor = look.accent, spotColor = look.accent)
+                else Modifier.shadow(if (expanded) 16.dp else 0.dp, shape)
+            )
             .clip(shape)
-            .background(Color.Black)
-            // Réglages ouverts : contour coloré pour voir l'île sur un fond noir.
-            .then(if (highlight) Modifier.border(2.dp, Accent, shape) else Modifier)
+            .background(look.background)
+            .then(if (borderWidth > 0.dp) Modifier.border(borderWidth, look.accent, shape) else Modifier)
             // Toucher l'île elle-même ne la referme pas (seulement la zone vide autour).
             .pointerInput(Unit) { detectTapGestures { } }
     ) {
@@ -163,11 +172,7 @@ fun Island(
       CompositionLocalProvider(LocalDensity provides Density(base.density * scale, base.fontScale)) {
       AnimatedContent(
         targetState = mode,
-        transitionSpec = {
-            (fadeIn(tween(220, delayMillis = 90)) + scaleIn(tween(260, delayMillis = 60), initialScale = 0.92f))
-                .togetherWith(fadeOut(tween(90)) + scaleOut(tween(120), targetScale = 0.96f))
-                .using(SizeTransform(clip = true) { _, _ -> spring(dampingRatio = 0.82f, stiffness = 380f) })
-        },
+        transitionSpec = { with(look) { transition() } },
         contentAlignment = Alignment.TopCenter,
         label = "island",
       ) { target ->
@@ -223,6 +228,7 @@ fun Island(
       }
       }
     }
+    }
 }
 
 // ---------- Pilule repliée : le trou de la caméra est au centre ----------
@@ -250,7 +256,7 @@ private fun CollapsedPill(
 
     Row(
         Modifier
-            .height((PILL_HEIGHT_DP * scale).dp)
+            .height((LocalPillHeight.current * scale).dp)
             .width(((if (wide) PILL_WIDE_DP else PILL_IDLE_DP) * scale).dp)
             .pointerInteropFilter { ev ->
                 when (ev.actionMasked) {
@@ -385,7 +391,7 @@ private fun MediaPanel(
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            Equalizer(media.isPlaying, Accent)
+            Equalizer(media.isPlaying, LocalIslandAccent.current)
         }
         Spacer(Modifier.height(8.dp))
         Progress(media)
@@ -515,7 +521,7 @@ private fun MessagePanel(
                 .padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            replies.forEach { r -> Chip(r, Accent) { onTap(MessageTap.Reply(r)) } }
+            replies.forEach { r -> Chip(r, LocalIslandAccent.current) { onTap(MessageTap.Reply(r)) } }
             message.actions.forEach { a -> Chip(a.label, Color.White) { onTap(MessageTap.Action(a)) } }
         }
     }
