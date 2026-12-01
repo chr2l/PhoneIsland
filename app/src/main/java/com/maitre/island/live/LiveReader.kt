@@ -127,6 +127,18 @@ object LiveReader {
     }
 
     private fun read(ctx: Context, sbn: StatusBarNotification): LiveActivity? {
+        val a = readRaw(ctx, sbn) ?: return null
+        return if (a.image != null && !featureOf(a).showImage(ctx)) a.copy(image = null) else a
+    }
+
+    /** Réglage (écran d'options) qui s'applique à cette activité. */
+    fun featureOf(a: LiveActivity): LiveFeature = when (a.kind) {
+        LiveKind.Assistant -> AI[a.packageName] ?: LiveFeature.OtherAi
+        LiveKind.Grocery -> if (a.packageName.matches(FOOD)) LiveFeature.FoodOrders else LiveFeature.Groceries
+        else -> LiveFeature.of(a.kind)
+    }
+
+    private fun readRaw(ctx: Context, sbn: StatusBarNotification): LiveActivity? {
         val pkg = sbn.packageName
         if (pkg == ctx.packageName) return null
         val n = sbn.notification

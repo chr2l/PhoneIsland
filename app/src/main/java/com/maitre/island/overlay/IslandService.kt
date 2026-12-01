@@ -9,6 +9,8 @@ import android.os.Bundle
 import android.content.pm.PackageManager
 import android.telecom.TelecomManager
 import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.PixelFormat
@@ -35,6 +37,8 @@ import com.maitre.island.ADJUST_MAX_DP
 import com.maitre.island.Prefs
 import com.maitre.island.live.LiveActivity
 import com.maitre.island.live.LiveKind
+import com.maitre.island.live.LiveFeature
+import com.maitre.island.live.LiveReader
 import com.maitre.island.live.LiveRepository
 import com.maitre.island.live.LiveTap
 import com.maitre.island.live.SystemEvents
@@ -179,7 +183,7 @@ class IslandService : AccessibilityService() {
                         message = msg,
                         scale = adjust.scale,
                         onOpenMessage = ::openMessage,
-                        onModeChange = { mode.value = it },
+                        onModeChange = ::changeMode,
                         onOpenApp = ::openApp,
                         onDrag = ::dragBy,
                         onDragEnd = ::endDrag,
@@ -383,9 +387,10 @@ class IslandService : AccessibilityService() {
                 }
                 if (LiveRepository.current.value?.ringing == true) return@collect // un appel sonne : priorité
                 mode.value = IslandMode.Message
+                if (msg.vibrate) vibrate()
                 hideJob = launch {
-                    // Avec des actions rapides, on laisse un peu plus de temps pour toucher.
-                    delay(if (msg.quickReply != null || msg.actions.isNotEmpty()) MESSAGE_ACTIONS_SHOW_MS else MESSAGE_SHOW_MS)
+                    // Avec des actions rapides, on laisse 3 secondes de plus pour toucher.
+                    delay(msg.showMs + if (msg.quickReply != null || msg.actions.isNotEmpty()) 3000L else 0L)
                     if (mode.value == IslandMode.Message) mode.value = IslandMode.Collapsed
                     MessageRepository.dismiss(msg.id)
                 }
@@ -396,6 +401,7 @@ class IslandService : AccessibilityService() {
     private fun openMessage(msg: IncomingMessage) {
         MessageRepository.dismiss(msg.id)
         mode.value = IslandMode.Collapsed
+        if (!msg.tapOpens) return
         val pi = msg.open
         if (pi == null) {
             openApp(msg.packageName)
@@ -446,10 +452,11 @@ class IslandService : AccessibilityService() {
             var popJob: Job? = null
             LiveRepository.current.collect { live ->
                 val ringing = live?.ringing == true
+                val autoOpen = live != null && LiveReader.featureOf(live).autoOpen(this@IslandService)
                 val popId = if (live?.pop == true) "${live.key}|${live.title}|${live.text}" else null
                 when {
-                    ringing -> mode.value = IslandMode.Live
-                    popId != null && popId != lastPop && mode.value == IslandMode.Collapsed -> {
+                    ringing && autoOpen -> mode.value = IslandMode.Live
+                    popId != null && popId != lastPop && autoOpen && mode.value == IslandMode.Collapsed -> {
                         lastPop = popId
                         mode.value = IslandMode.Live
                         popJob?.cancel()
@@ -475,12 +482,29 @@ class IslandService : AccessibilityService() {
                 if (mode.value != IslandMode.Collapsed && mode.value != IslandMode.Alert) return@collect
                 mode.value = IslandMode.Alert
                 hideJob = launch {
-                    delay(ALERT_SHOW_MS)
+                    delay(LiveFeature.of(alert.kind).alertMs(this@IslandService).toLong())
                     if (mode.value == IslandMode.Alert) mode.value = IslandMode.Collapsed
                     LiveRepository.dismissAlert(alert.id)
                 }
             }
         }
+    }
+
+    /** Toucher la pilule : pour Maps, Uber… on peut choisir d'ouvrir l'appli directement. */
+    private fun changeMode(m: IslandMode) {
+        if (m == IslandMode.Live) {
+            val live = LiveRepository.current.value
+            if (live != null && !live.ringing && LiveReader.featureOf(live).tapOpensApp(this)) {
+                onLiveTap(live, LiveTap.Open)
+                return
+            }
+        }
+        mode.value = m
+    }
+
+    @Suppress("DEPRECATION")
+    private fun vibrate() = runCatching {
+        getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK))
     }
 
     private fun onLiveTap(live: LiveActivity, tap: LiveTap) {
@@ -523,7 +547,5 @@ class IslandService : AccessibilityService() {
 
     private companion object {
         const val MESSAGE_SHOW_MS = 6000L
-        const val MESSAGE_ACTIONS_SHOW_MS = 9000L
-        const val ALERT_SHOW_MS = 3500L
     }
 }

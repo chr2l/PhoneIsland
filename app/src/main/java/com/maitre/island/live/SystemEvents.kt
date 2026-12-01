@@ -65,6 +65,8 @@ class SystemEvents(private val ctx: Context) {
         val level = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it in 0..100 }
         val minutes = runCatching { bm.computeChargeTimeRemaining() }.getOrDefault(-1)
             .let { if (it > 0) (it / 60000).toInt() else -1 }
+        val below = LiveFeature.Charging.chargeBelow(ctx)
+        if (below < 100 && level != null && level >= below) return
         val text = when {
             level == 100 -> "Chargé"
             minutes > 0 -> "Plein dans " + formatDuration(minutes)
