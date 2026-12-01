@@ -23,9 +23,14 @@ data class PillSlots(
     val showsMedia: Boolean get() = key == MEDIA_SLOT
 }
 
-/** Activités d'abord (dans l'ordre d'importance), puis la musique. Un appel qui sonne passe toujours devant. */
-fun pillSlots(lives: List<LiveActivity>, media: MediaState?, selected: String?, dir: Int = 1): PillSlots {
-    val keys = lives.map { it.key } + listOfNotNull(MEDIA_SLOT.takeIf { media != null })
+/**
+ * Activités d'abord (dans l'ordre d'importance), puis la musique. Un appel qui sonne passe toujours devant.
+ * hiddenPkg = appli ouverte à l'écran : ce qui vient d'elle n'est pas répété dans la pilule (Maps dans Maps…).
+ */
+fun pillSlots(allLives: List<LiveActivity>, media: MediaState?, selected: String?, dir: Int = 1, hiddenPkg: String? = null): PillSlots {
+    val lives = if (hiddenPkg == null) allLives else allLives.filter { it.packageName != hiddenPkg }
+    val showMedia = media != null && media.packageName != hiddenPkg
+    val keys = lives.map { it.key } + listOfNotNull(MEDIA_SLOT.takeIf { showMedia })
     if (keys.isEmpty()) return PillSlots(dir = dir)
     val idx = if (lives.firstOrNull()?.ringing == true) 0 else keys.indexOf(selected).takeIf { it >= 0 } ?: 0
     return PillSlots(keys, idx, lives.firstOrNull { it.key == keys[idx] }, dir)

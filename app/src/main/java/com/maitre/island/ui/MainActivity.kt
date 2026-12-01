@@ -433,6 +433,16 @@ private fun PositionSection(tick: Int) {
             colors = ButtonDefaults.buttonColors(containerColor = Accent),
         ) { Text("Tester avec 3 activités") }
         Text("Minuteur, Maps et sport pendant 45 secondes. Lance aussi de la musique pour avoir 4 pages.", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(8.dp))
+        val hideFg by Prefs.hideForeground.collectAsState()
+        ToggleRow("Ne pas répéter ce qui vient de l'appli ouverte", null, hideFg, enabled = true) {
+            Prefs.setHideForeground(ctx, it)
+        }
+        Text(
+            "Exemple : dans Maps, le guidage quitte la pilule et revient quand tu sors de Maps. " +
+                "Un message reçu dans l'appli que tu utilises ne s'affiche pas non plus.",
+            color = Muted, fontSize = 13.sp,
+        )
     }
 }
 

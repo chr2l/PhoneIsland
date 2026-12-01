@@ -89,6 +89,10 @@ class IslandService : AccessibilityService() {
     /** Plusieurs activités en même temps : celle choisie en glissant sur la pilule (null = la plus importante). */
     private val selectedSlot = MutableStateFlow<String?>(null)
     private val slotDir = MutableStateFlow(1)
+
+    /** Appli ouverte à l'écran (lue par le service d'accessibilité). */
+    private val foregroundPkg = MutableStateFlow<String?>(null)
+    private var keyboards = emptySet<String>()
     private var systemEvents: SystemEvents? = null
 
     /**
@@ -122,10 +126,22 @@ class IslandService : AccessibilityService() {
         watchMessages()
         watchLive()
         watchSlots()
+        watchForeground()
         systemEvents = SystemEvents(this).also { it.start() }
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+    /** Une appli passe au premier plan : on retient laquelle (claviers, volet des notifications et l'île elle-même exceptés). */
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val pkg = event.packageName?.toString() ?: return
+        if (pkg == "com.android.systemui" || pkg in keyboards) return
+        // Notre propre fenêtre flottante ne compte pas ; l'écran de réglages de l'appli, si.
+        if (pkg == packageName && event.className?.startsWith("com.maitre.island.ui") != true) return
+        foregroundPkg.value = pkg
+    }
+
+    /** Appli à cacher de la pilule (null si le réglage est coupé). */
+    private fun hiddenPkg() = foregroundPkg.value.takeIf { Prefs.hideForeground.value }
     override fun onInterrupt() = Unit
 
     /** Rotation, changement de résolution… : on recalcule la position de la caméra. */
@@ -176,7 +192,9 @@ class IslandService : AccessibilityService() {
                 val selected by selectedSlot.collectAsState()
                 val dir by slotDir.collectAsState()
                 val swipeOn by Prefs.swipeSwitch.collectAsState()
-                val slots = pillSlots(lives, media, selected.takeIf { swipeOn }, dir)
+                val fg by foregroundPkg.collectAsState()
+                val hideFg by Prefs.hideForeground.collectAsState()
+                val slots = pillSlots(lives, media, selected.takeIf { swipeOn }, dir, fg.takeIf { hideFg })
                 val live = slots.live
                 val alert by LiveRepository.alert.collectAsState()
                 val camClear by cameraClearDp.collectAsState()
@@ -320,6 +338,7 @@ class IslandService : AccessibilityService() {
         LiveRepository.list.value,
         MediaRepository.state.value,
         selectedSlot.value.takeIf { Prefs.swipeSwitch.value },
+        hiddenPkg = hiddenPkg(),
     )
 
     /** Passe à la page suivante (step = 1) ou précédente (-1), en boucle. Faux s'il n'y a qu'une activité. */
@@ -330,6 +349,31 @@ class IslandService : AccessibilityService() {
         slotDir.value = step
         selectedSlot.value = s.keys[(s.index + step).mod(s.count)]
         return true
+    }
+
+    /**
+     * On entre dans une appli : son message affiché disparaît, et si son activité ou sa musique
+     * était ouverte dans l'île, l'île se replie (elle reviendra dans la pilule en sortant de l'appli).
+     */
+    private fun watchForeground() {
+        keyboards = runCatching {
+            getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+                .enabledInputMethodList.map { it.packageName }.toSet()
+        }.getOrDefault(emptySet())
+        scope.launch {
+            combine(foregroundPkg, Prefs.hideForeground) { pkg, on -> pkg.takeIf { on } }
+                .distinctUntilChanged()
+                .collect { pkg ->
+                    if (pkg == null) return@collect
+                    MessageRepository.current.value?.let { if (it.packageName == pkg) MessageRepository.dismiss(it.id) }
+                    val shown = when (mode.value) {
+                        IslandMode.Live -> LiveRepository.list.value.any { it.packageName == pkg && !it.ringing }
+                        IslandMode.Media -> MediaRepository.state.value?.packageName == pkg
+                        else -> false
+                    }
+                    if (shown) mode.value = IslandMode.Collapsed
+                }
+        }
     }
 
     /** Une nouvelle activité arrive : on revient à la plus importante (le choix fait en glissant est oublié). */
@@ -454,6 +498,10 @@ class IslandService : AccessibilityService() {
                     return@collect
                 }
                 if (LiveRepository.current.value?.ringing == true) return@collect // un appel sonne : priorité
+                if (msg.packageName == hiddenPkg()) { // déjà dans l'appli : inutile de répéter le message
+                    MessageRepository.dismiss(msg.id)
+                    return@collect
+                }
                 mode.value = IslandMode.Message
                 if (msg.vibrate) vibrate()
                 hideJob = launch {
@@ -520,7 +568,8 @@ class IslandService : AccessibilityService() {
             var popJob: Job? = null
             LiveRepository.current.collect { live ->
                 val ringing = live?.ringing == true
-                val autoOpen = live != null && LiveReader.featureOf(live).autoOpen(this@IslandService)
+                val autoOpen = live != null && live.packageName != hiddenPkg() &&
+                    LiveReader.featureOf(live).autoOpen(this@IslandService)
                 val popId = if (live?.pop == true) "${live.key}|${live.title}|${live.text}" else null
                 when {
                     ringing && autoOpen -> mode.value = IslandMode.Live
