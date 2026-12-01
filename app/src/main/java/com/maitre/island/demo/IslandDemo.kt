@@ -35,7 +35,29 @@ object IslandDemo {
 
     // ---------- Messages ----------
 
-    fun message(ctx: Context, source: MessageSource) {
+    /** Identifiant de la dernière fausse alerte (charge, écouteurs, sonnerie). */
+    private var demoAlertId: Long? = null
+
+    /** Retire tous les exemples en cours de l'île (nouveau test, ou écran d'options quitté). */
+    fun clear() {
+        handler.removeCallbacksAndMessages(null)
+        LiveRepository.removeWhere { it.startsWith(PREFIX) }
+        if (MessageRepository.current.value?.key?.startsWith(PREFIX) == true) MessageRepository.dismiss()
+        demoAlertId?.let { LiveRepository.dismissAlert(it) }
+        demoAlertId = null
+    }
+
+    /** Un nouveau test remplace le précédent : on retire l'ancien, puis on laisse l'île se replier. */
+    private fun replace(show: () -> Unit) {
+        clear()
+        handler.postDelayed(show, 250)
+    }
+
+    fun message(ctx: Context, source: MessageSource) = replace { showMessage(ctx, source) }
+
+    fun live(ctx: Context, feature: LiveFeature) = replace { showLive(ctx, feature) }
+
+    private fun showMessage(ctx: Context, source: MessageSource) {
         val o = MessageOptions.load(ctx, source.id)
         val pkg = source.packages.firstOrNull { installed(ctx, it) } ?: source.packages.firstOrNull() ?: ctx.packageName
         val appName = source.label
@@ -70,7 +92,7 @@ object IslandDemo {
 
     // ---------- Activités ----------
 
-    fun live(ctx: Context, feature: LiveFeature) {
+    private fun showLive(ctx: Context, feature: LiveFeature) {
         val now = System.currentTimeMillis()
         val image = initialBitmap("L", 0xFF5B7BD1.toInt()).takeIf { feature.showImage(ctx) }
         val base = LiveActivity(
@@ -150,6 +172,7 @@ object IslandDemo {
 
     private fun alert(kind: AlertKind, title: String, text: String = "", level: Int? = null, ringer: Int = 2) {
         LiveRepository.showAlert(IslandAlert(0, kind, title, text, level = level, ringerMode = ringer))
+        demoAlertId = LiveRepository.alert.value?.id
     }
 
     // ---------- Images ----------

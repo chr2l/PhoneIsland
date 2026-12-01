@@ -23,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +57,8 @@ sealed interface OptionsTarget {
 @Composable
 fun OptionsScreen(target: OptionsTarget, onBack: () -> Unit) {
     val ctx = LocalContext.current
+    // Quitter l'écran d'options retire l'exemple de l'île.
+    DisposableEffect(target) { onDispose { IslandDemo.clear() } }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {

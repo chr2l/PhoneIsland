@@ -68,6 +68,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.maitre.island.live.AlertKind
@@ -176,7 +177,7 @@ fun LivePillContent(live: LiveActivity, scale: Float) {
 
 @Composable
 fun LivePanel(live: LiveActivity, onTap: (LiveTap) -> Unit, onClose: () -> Unit) {
-    Column(Modifier.width(344.dp).padding(horizontal = 14.dp, vertical = 12.dp)) {
+    Column(Modifier.width(panelWidth()).padding(horizontal = 14.dp, vertical = panelPadV())) {
         Row(
             Modifier.fillMaxWidth().clickable { onTap(LiveTap.Open) },
             verticalAlignment = Alignment.CenterVertically,
@@ -218,12 +219,13 @@ fun LivePanel(live: LiveActivity, onTap: (LiveTap) -> Unit, onClose: () -> Unit)
             if (live.progress >= 0f) {
                 LinearProgressIndicator(
                     progress = { live.progress.coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)),
+                    modifier = Modifier.fillMaxWidth().height(progressThickness()).clip(RoundedCornerShape(50)),
                     color = live.kind.color(), trackColor = LiveRaised,
+                    gapSize = 0.dp, drawStopIndicator = {},
                 )
             } else {
                 LinearProgressIndicator(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)),
+                    Modifier.fillMaxWidth().height(progressThickness()).clip(RoundedCornerShape(50)),
                     color = live.kind.color(), trackColor = LiveRaised,
                 )
             }
@@ -259,10 +261,7 @@ private fun ActionPill(label: String, onClick: () -> Unit) {
 @Composable
 private fun RoundButton(icon: ImageVector, label: String, color: Color, onClick: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(
-            Modifier.size(56.dp).clip(CircleShape).background(color).clickable(onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) { Icon(icon, label, tint = Color.White, modifier = Modifier.size(28.dp)) }
+        BigButton(icon, label, container = color, content = Color.White, onClick = onClick)
         Spacer(Modifier.height(4.dp))
         Text(label, color = LiveMuted, fontSize = 12.sp)
     }
@@ -280,7 +279,7 @@ private fun LiveImage(bitmap: Bitmap, size: Dp, shape: RoundedCornerShape) {
 fun AlertPanel(alert: IslandAlert, onClose: () -> Unit) {
     Row(
         Modifier
-            .width(if (alert.kind == AlertKind.Ringer) 240.dp else 320.dp)
+            .width(if (alert.kind == AlertKind.Ringer) 240.dp else panelWidth().coerceAtMost(320.dp))
             .clickable(onClick = onClose)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

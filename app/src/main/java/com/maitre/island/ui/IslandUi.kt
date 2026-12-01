@@ -13,6 +13,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -89,6 +90,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.maitre.island.IslandStyle
 import com.maitre.island.live.IslandAlert
+import com.maitre.island.live.LiveKind
 import com.maitre.island.live.LiveActivity
 import com.maitre.island.live.LiveTap
 import com.maitre.island.media.MediaRepository
@@ -151,16 +153,28 @@ fun Island(
     // Réglages ouverts : contour toujours visible pour repérer l'île sur un fond noir.
     val borderWidth = if (highlight) 2.dp else look.borderWidth
 
-    CompositionLocalProvider(LocalIslandAccent provides look.accent, LocalPillHeight provides style.pillHeightDp.toFloat()) {
+    // Fond selon ce qui est affiché : couleur de l'île, couleur de l'image (pochette, photo), ou rien.
+    val shownLive = live != null && (mode == IslandMode.Live || (mode == IslandMode.Collapsed))
+    val (bgMode, bgImage) = when {
+        mode == IslandMode.Message && message != null -> style.bgMessage to (message.avatar ?: message.appIcon)
+        mode == IslandMode.Alert -> 0 to null
+        shownLive && live != null -> (if (live.kind == LiveKind.Call) style.bgCall else style.bgLive) to live.image
+        (mode == IslandMode.Media || mode == IslandMode.Collapsed) && media != null -> style.bgMusic to media.art
+        else -> 0 to null
+    }
+    val imageColor = remember(bgImage) { dominantColor(bgImage) }
+    val bg by animateColorAsState(look.backgroundFor(bgMode, imageColor), tween(400), label = "bg")
+
+    CompositionLocalProvider(LocalIslandAccent provides look.accent, LocalIslandStyle provides style) {
     Box(
         Modifier
             .padding(PILL_PADDING_DP.dp)
             .then(
                 if (style.glow) Modifier.shadow(if (expanded) 18.dp else 10.dp, shape, ambientColor = look.accent, spotColor = look.accent)
-                else Modifier.shadow(if (expanded) 16.dp else 0.dp, shape)
+                else Modifier.shadow(if (expanded && bg.alpha > 0.5f) 16.dp else 0.dp, shape)
             )
             .clip(shape)
-            .background(look.background)
+            .background(bg)
             .then(if (borderWidth > 0.dp) Modifier.border(borderWidth, look.accent, shape) else Modifier)
             // Toucher l'île elle-même ne la referme pas (seulement la zone vide autour).
             .pointerInput(Unit) { detectTapGestures { } }
@@ -256,8 +270,8 @@ private fun CollapsedPill(
 
     Row(
         Modifier
-            .height((LocalPillHeight.current * scale).dp)
-            .width(((if (wide) PILL_WIDE_DP else PILL_IDLE_DP) * scale).dp)
+            .height((LocalIslandStyle.current.pillHeightDp * scale).dp)
+            .width(((if (wide) LocalIslandStyle.current.wideWidthDp else LocalIslandStyle.current.idleWidthDp) * scale).dp)
             .pointerInteropFilter { ev ->
                 when (ev.actionMasked) {
                     MotionEvent.ACTION_DOWN -> gesture.down(ev)
@@ -371,7 +385,7 @@ private fun MediaPanel(
     onCollapse: () -> Unit,
     onOpenApp: (String) -> Unit,
 ) {
-    Column(Modifier.width(344.dp).padding(16.dp)) {
+    Column(Modifier.width(panelWidth()).padding(horizontal = 16.dp, vertical = panelPadV() + 4.dp)) {
         if (media == null) {
             Text("Rien en lecture", color = Muted)
             return@Column
@@ -403,20 +417,12 @@ private fun MediaPanel(
             IconButton(onClick = { MediaRepository.previous() }) {
                 Icon(Icons.Rounded.SkipPrevious, "Précédent", tint = Color.White, modifier = Modifier.size(32.dp))
             }
-            FilledIconButton(
-                onClick = { MediaRepository.playPause() },
-                modifier = Modifier.size(56.dp),
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = Color.White,
-                    contentColor = Color.Black,
-                ),
-            ) {
-                Icon(
-                    if (media.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    if (media.isPlaying) "Pause" else "Lecture",
-                    modifier = Modifier.size(32.dp),
-                )
-            }
+            BigButton(
+                if (media.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                if (media.isPlaying) "Pause" else "Lecture",
+                container = Color.White,
+                content = Color.Black,
+            ) { MediaRepository.playPause() }
             IconButton(onClick = { MediaRepository.next() }) {
                 Icon(Icons.Rounded.SkipNext, "Suivant", tint = Color.White, modifier = Modifier.size(32.dp))
             }
@@ -439,18 +445,18 @@ private fun Progress(media: MediaState) {
         }
     }
     val fraction = dragging ?: (pos.toFloat() / media.durationMs).coerceIn(0f, 1f)
-    Slider(
-        value = fraction,
-        onValueChange = { dragging = it },
-        onValueChangeFinished = {
-            dragging?.let { MediaRepository.seekTo((it * media.durationMs).toLong()) }
+    SeekBar(
+        fraction = fraction,
+        color = Color.White,
+        onDrag = { dragging = it },
+        onDone = {
+            dragging?.let {
+                val target = (it * media.durationMs).toLong()
+                MediaRepository.seekTo(target)
+                pos = target
+            }
             dragging = null
         },
-        colors = SliderDefaults.colors(
-            thumbColor = Color.White,
-            activeTrackColor = Color.White,
-            inactiveTrackColor = Color(0x33FFFFFF),
-        ),
     )
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(formatTime(pos), color = Muted, fontSize = 11.sp)
@@ -472,12 +478,12 @@ private fun MessagePanel(
     onClose: () -> Unit,
     onTap: (MessageTap) -> Unit,
 ) {
-  Column(Modifier.width(344.dp)) {
+  Column(Modifier.width(panelWidth())) {
     Row(
         Modifier
             .fillMaxWidth()
             .clickable(onClick = onOpen)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = panelPadV()),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Photo du contact (ou icône de l'appli), avec la petite icône de l'appli en badge.
@@ -518,7 +524,7 @@ private fun MessagePanel(
             Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
+                .padding(start = 14.dp, end = 14.dp, bottom = panelPadV()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             replies.forEach { r -> Chip(r, LocalIslandAccent.current) { onTap(MessageTap.Reply(r)) } }
