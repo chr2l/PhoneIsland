@@ -70,3 +70,7 @@ app/src/main/java/com/maitre/island/
 **Confort**
 - Glisser gauche/droite sur la pilule pour piste précédente/suivante.
 - Couleur de l'égaliseur tirée de la pochette.
+
+## Licence
+
+GPL v3 : tu peux utiliser, modifier et partager ce code, à condition que toute version modifiée publiée reste sous GPL v3 avec son code source. Texte complet dans [LICENSE](LICENSE).
