@@ -196,8 +196,10 @@ fun Island(
         label = "island",
       ) { target ->
       Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        // Île ouverte : on laisse le trou de la caméra au-dessus du contenu.
-        if (target != IslandMode.Collapsed) Spacer(Modifier.height(((cameraClearDp - 12f * scale) / scale).coerceAtLeast(0f).dp))
+        // Île ouverte : on laisse le trou de la caméra au-dessus du contenu, avec une petite info à sa droite.
+        if (target != IslandMode.Collapsed) {
+            CameraSideRow(target, ((cameraClearDp - 12f * scale) / scale).coerceAtLeast(0f), media, message, live)
+        }
         when (target) {
             IslandMode.Collapsed -> CollapsedPill(
                 media = media,
