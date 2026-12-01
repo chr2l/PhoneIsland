@@ -23,6 +23,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -130,6 +131,7 @@ fun Island(
     alert: IslandAlert? = null,
     onLiveTap: (LiveActivity, LiveTap) -> Unit = { _, _ -> },
     cameraClearDp: Float = 28f,
+    highlight: Boolean = false,
 ) {
     val expanded = mode != IslandMode.Collapsed
     val corner by animateDpAsState(
@@ -145,6 +147,8 @@ fun Island(
             .shadow(if (expanded) 16.dp else 0.dp, shape)
             .clip(shape)
             .background(Color.Black)
+            // Réglages ouverts : contour coloré pour voir l'île sur un fond noir.
+            .then(if (highlight) Modifier.border(2.dp, Accent, shape) else Modifier)
             // Toucher l'île elle-même ne la referme pas (seulement la zone vide autour).
             .pointerInput(Unit) { detectTapGestures { } }
     ) {
