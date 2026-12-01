@@ -1,0 +1,177 @@
+package com.maitre.island.demo
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
+import androidx.core.graphics.drawable.toBitmap
+import com.maitre.island.live.AlertKind
+import com.maitre.island.live.IslandAlert
+import com.maitre.island.live.LiveActivity
+import com.maitre.island.live.LiveFeature
+import com.maitre.island.live.LiveKind
+import com.maitre.island.live.LiveRepository
+import com.maitre.island.messages.IncomingMessage
+import com.maitre.island.messages.MessageContent
+import com.maitre.island.messages.MessageOptions
+import com.maitre.island.messages.MessageRepository
+import com.maitre.island.messages.MessageSource
+
+/**
+ * Bouton « Tester » : envoie dans l'île un faux message ou une fausse activité,
+ * avec les options choisies, pour voir le rendu sans attendre un vrai événement.
+ */
+object IslandDemo {
+    /** Préfixe des clés des fausses activités : un appui sur leurs boutons les ferme simplement. */
+    const val PREFIX = "demo:"
+
+    /** Durée de vie d'une fausse activité dans la pilule. */
+    private const val LIVE_MS = 15_000L
+
+    private val handler = Handler(Looper.getMainLooper())
+
+    // ---------- Messages ----------
+
+    fun message(ctx: Context, source: MessageSource) {
+        val o = MessageOptions.load(ctx, source.id)
+        val pkg = source.packages.firstOrNull { installed(ctx, it) } ?: source.packages.firstOrNull() ?: ctx.packageName
+        val appName = source.label
+        var sender = "Léa"
+        var text = "Tu viens ce soir ? On se retrouve à 20 h devant le cinéma 🎬"
+        when (o.content) {
+            MessageContent.All -> Unit
+            MessageContent.SenderOnly -> text = "Nouveau message"
+            MessageContent.AppOnly -> {
+                sender = appName
+                text = "Nouveau message"
+            }
+        }
+        val photo = o.showPhoto && o.content != MessageContent.AppOnly
+        MessageRepository.post(
+            IncomingMessage(
+                id = 0,
+                key = PREFIX + "msg_" + source.id,
+                packageName = pkg,
+                appName = appName,
+                sender = sender,
+                text = text,
+                avatar = if (photo) initialBitmap("L", 0xFF5B7BD1.toInt()) else null,
+                appIcon = appIcon(ctx, pkg),
+                open = null,
+                showMs = o.seconds * 1000L,
+                vibrate = o.vibrate,
+                tapOpens = o.tapOpens,
+            )
+        )
+    }
+
+    // ---------- Activités ----------
+
+    fun live(ctx: Context, feature: LiveFeature) {
+        val now = System.currentTimeMillis()
+        val image = initialBitmap("L", 0xFF5B7BD1.toInt()).takeIf { feature.showImage(ctx) }
+        val base = LiveActivity(
+            key = PREFIX + feature.key,
+            kind = LiveKind.Download,
+            packageName = ctx.packageName,
+            title = "",
+            text = "",
+            until = now + LIVE_MS,
+        )
+        val a: LiveActivity = when (feature) {
+            LiveFeature.Charging -> return alert(AlertKind.Charging, "Charge", "Plein dans 1 h 05", level = 42)
+            LiveFeature.Bluetooth -> return alert(AlertKind.Bluetooth, "Nothing Ear (a)", "Connecté", level = 80)
+            LiveFeature.Ringer -> return alert(AlertKind.Ringer, "Vibreur", ringer = AudioManager.RINGER_MODE_VIBRATE)
+            LiveFeature.QuickReplies -> return
+            LiveFeature.Calls -> base.copy(
+                kind = LiveKind.Call, packageName = "com.google.android.dialer",
+                title = "Léa", text = "Appel entrant", image = image, ringing = true,
+            )
+            LiveFeature.Alarms -> base.copy(
+                kind = LiveKind.Alarm, packageName = "com.google.android.deskclock",
+                title = "Alarme", text = "Réveil", short = "07:30", ringing = true,
+            )
+            LiveFeature.Timers -> base.copy(
+                kind = LiveKind.Timer, packageName = "com.google.android.deskclock",
+                title = "Minuteur", text = "Pâtes", chronoBase = now + 5 * 60_000L, countDown = true,
+            )
+            LiveFeature.Navigation -> base.copy(
+                kind = LiveKind.Navigation, packageName = "com.google.android.apps.maps",
+                title = "Dans 300 m", text = "Tourner à droite sur la rue de Rivoli", short = "300 m",
+            )
+            LiveFeature.Rides -> base.copy(
+                kind = LiveKind.Ride, packageName = "com.ubercab",
+                title = "Ton chauffeur arrive", text = "Peugeot 308 grise · AB-123-CD", short = "4 min",
+                progress = 0.6f, image = image,
+            )
+            LiveFeature.Workout -> base.copy(
+                kind = LiveKind.Workout, packageName = "com.hevy",
+                title = "Développé couché", text = "Série 3 / 4 · 60 kg × 8", chronoBase = now - 25 * 60_000L,
+            )
+            LiveFeature.Claude -> assistant(base, "com.anthropic.claude")
+            LiveFeature.ChatGpt -> assistant(base, "com.openai.chatgpt")
+            LiveFeature.Gemini -> assistant(base, "com.google.android.apps.bard")
+            LiveFeature.OtherAi -> assistant(base, "ai.perplexity.app.android")
+            LiveFeature.Groceries -> base.copy(
+                kind = LiveKind.Grocery, packageName = "com.leclerc.drive",
+                title = "Commande prête", text = "Retrait au drive à partir de 18 h", pop = true,
+            )
+            LiveFeature.FoodOrders -> base.copy(
+                kind = LiveKind.Grocery, packageName = "com.burgerking.fr",
+                title = "Commande prête", text = "Commande n° 42 au comptoir", pop = true,
+            )
+            LiveFeature.Payments -> base.copy(
+                kind = LiveKind.Payment, packageName = "com.paypal.android.p2pmobile",
+                title = "+25,00 €", text = "Paiement reçu de Léa", short = "+25 €", pop = true,
+            )
+            LiveFeature.Immich -> base.copy(
+                kind = LiveKind.Backup, packageName = "app.alextran.immich",
+                title = "Sauvegarde des photos", text = "128 / 300", progress = 0.43f,
+            )
+            LiveFeature.Downloads -> base.copy(
+                kind = LiveKind.Download, packageName = "com.android.chrome",
+                title = "Téléchargement", text = "vacances.mp4", progress = 0.3f,
+            )
+        }
+        LiveRepository.put(a)
+        handler.postDelayed({ LiveRepository.expire() }, LIVE_MS + 300)
+    }
+
+    /** Ferme une fausse activité (appuyée sur Décrocher, Refuser…). */
+    fun isDemo(key: String) = key.startsWith(PREFIX)
+
+    private fun assistant(base: LiveActivity, pkg: String) = base.copy(
+        kind = LiveKind.Assistant, packageName = pkg,
+        title = "Réponse prête", text = "Voici trois idées de recettes rapides pour ce soir…", pop = true,
+    )
+
+    private fun alert(kind: AlertKind, title: String, text: String = "", level: Int? = null, ringer: Int = 2) {
+        LiveRepository.showAlert(IslandAlert(0, kind, title, text, level = level, ringerMode = ringer))
+    }
+
+    // ---------- Images ----------
+
+    private fun installed(ctx: Context, pkg: String) =
+        runCatching { ctx.packageManager.getApplicationInfo(pkg, 0) }.isSuccess
+
+    private fun appIcon(ctx: Context, pkg: String): Bitmap? =
+        runCatching { ctx.packageManager.getApplicationIcon(pkg).toBitmap(128, 128, Bitmap.Config.ARGB_8888) }.getOrNull()
+
+    /** Rond coloré avec une initiale, en guise de photo de contact. */
+    private fun initialBitmap(letter: String, color: Int): Bitmap {
+        val size = 128
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+        c.drawCircle(size / 2f, size / 2f, size / 2f, p)
+        p.color = 0xFFFFFFFF.toInt()
+        p.textSize = size * 0.5f
+        p.textAlign = Paint.Align.CENTER
+        p.isFakeBoldText = true
+        c.drawText(letter, size / 2f, size / 2f - (p.descent() + p.ascent()) / 2, p)
+        return bmp
+    }
+}
