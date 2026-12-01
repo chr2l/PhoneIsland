@@ -34,6 +34,11 @@
         <package android:name="com.microsoft.office.outlook" />
         <package android:name="com.microsoft.teams" />
         <package android:name="com.Slack" />
+        <!-- Nom et icône de l'appli qui joue la musique / l'activité, à côté de la caméra. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
 
     <application
