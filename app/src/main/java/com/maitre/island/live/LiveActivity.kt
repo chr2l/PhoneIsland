@@ -64,6 +64,10 @@ object LiveRepository {
     /** L'activité la plus importante du moment (ordre de LiveKind : appel > alarme > Maps > minuteur…). */
     val current: StateFlow<LiveActivity?> = _current
 
+    private val _list = MutableStateFlow<List<LiveActivity>>(emptyList())
+    /** Toutes les activités en cours, de la plus importante à la moins importante (pour glisser de l'une à l'autre). */
+    val list: StateFlow<List<LiveActivity>> = _list
+
     private val _alert = MutableStateFlow<IslandAlert?>(null)
     val alert: StateFlow<IslandAlert?> = _alert
 
@@ -93,9 +97,9 @@ object LiveRepository {
     }
 
     private fun pick() {
-        _current.value = all.values.minWithOrNull(
-            compareBy<LiveActivity>({ if (it.ringing) 0 else 1 }, { it.kind.ordinal })
-        )
+        val sorted = all.values.sortedWith(compareBy<LiveActivity>({ if (it.ringing) 0 else 1 }, { it.kind.ordinal }))
+        _list.value = sorted
+        _current.value = sorted.firstOrNull()
     }
 
     fun showAlert(a: IslandAlert) {

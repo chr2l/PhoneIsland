@@ -54,6 +54,7 @@ import com.maitre.island.ui.EXPANDED_WINDOW_H_DP
 import com.maitre.island.ui.EXPANDED_WINDOW_W_DP
 import com.maitre.island.ui.PILL_PADDING_DP
 import com.maitre.island.ui.PILL_WIDE_DP
+import com.maitre.island.ui.pillSlots
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -64,6 +65,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -83,6 +85,10 @@ class IslandService : AccessibilityService() {
     private lateinit var islandParams: LayoutParams
 
     private val mode = MutableStateFlow(IslandMode.Collapsed)
+
+    /** Plusieurs activités en même temps : celle choisie en glissant sur la pilule (null = la plus importante). */
+    private val selectedSlot = MutableStateFlow<String?>(null)
+    private val slotDir = MutableStateFlow(1)
     private var systemEvents: SystemEvents? = null
 
     /**
@@ -115,6 +121,7 @@ class IslandService : AccessibilityService() {
         watchFullscreen()
         watchMessages()
         watchLive()
+        watchSlots()
         systemEvents = SystemEvents(this).also { it.start() }
     }
 
@@ -165,7 +172,12 @@ class IslandService : AccessibilityService() {
                 val media by MediaRepository.state.collectAsState()
                 val msg by MessageRepository.current.collectAsState()
                 val adjust by Prefs.adjust.collectAsState()
-                val live by LiveRepository.current.collectAsState()
+                val lives by LiveRepository.list.collectAsState()
+                val selected by selectedSlot.collectAsState()
+                val dir by slotDir.collectAsState()
+                val swipeOn by Prefs.swipeSwitch.collectAsState()
+                val slots = pillSlots(lives, media, selected.takeIf { swipeOn }, dir)
+                val live = slots.live
                 val alert by LiveRepository.alert.collectAsState()
                 val camClear by cameraClearDp.collectAsState()
                 val editing by Prefs.editing.collectAsState()
@@ -199,6 +211,8 @@ class IslandService : AccessibilityService() {
                         highlight = editing,
                         onMessageTap = ::onMessageTap,
                         style = style,
+                        slots = slots,
+                        showDots = swipeOn,
                     )
                   }
                 }
@@ -237,12 +251,16 @@ class IslandService : AccessibilityService() {
         touchView = touch
     }
 
-    /** Touche courte = ouvrir. Appui long (vibration) puis glisser = déplacer l'île. */
+    /**
+     * Touche courte = ouvrir. Appui long (vibration) puis glisser = déplacer l'île.
+     * Glisser vite à gauche / à droite (sans appui long) = passer à l'activité suivante / précédente.
+     */
     private inner class PillTouch : View.OnTouchListener {
         private var startX = 0f
         private var startY = 0f
         private var dragging = false
         private var cancelled = false
+        private var swiped = false
         private var longPress: Runnable? = null
 
         override fun onTouch(v: View, ev: MotionEvent): Boolean {
@@ -252,6 +270,7 @@ class IslandService : AccessibilityService() {
                     startY = ev.rawY
                     dragging = false
                     cancelled = false
+                    swiped = false
                     longPress = Runnable {
                         dragging = true
                         v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
@@ -261,9 +280,17 @@ class IslandService : AccessibilityService() {
                     val dx = ev.rawX - startX
                     val dy = ev.rawY - startY
                     if (dragging) dragBy(dx, dy)
-                    else if (hypot(dx, dy) > ViewConfiguration.get(v.context).scaledTouchSlop) {
-                        cancelled = true
-                        longPress?.let(v::removeCallbacks)
+                    else {
+                        if (hypot(dx, dy) > ViewConfiguration.get(v.context).scaledTouchSlop) {
+                            cancelled = true
+                            longPress?.let(v::removeCallbacks)
+                        }
+                        // Un seul changement par geste, et seulement si le doigt va surtout de côté.
+                        val far = SWIPE_DP * resources.displayMetrics.density
+                        if (!swiped && abs(dx) > far && abs(dx) > abs(dy) * 1.2f && switchSlot(if (dx < 0) 1 else -1)) {
+                            swiped = true
+                            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        }
                     }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -278,11 +305,45 @@ class IslandService : AccessibilityService() {
     }
 
     private fun onPillTap() {
+        val s = currentSlots()
         mode.value = when {
             MessageRepository.current.value != null -> IslandMode.Message
-            LiveRepository.current.value != null -> IslandMode.Live
-            MediaRepository.state.value != null -> IslandMode.Media
+            s.live != null -> IslandMode.Live
+            s.showsMedia -> IslandMode.Media
             else -> return
+        }
+    }
+
+    // ---------- Plusieurs activités : glisser de l'une à l'autre ----------
+
+    private fun currentSlots() = pillSlots(
+        LiveRepository.list.value,
+        MediaRepository.state.value,
+        selectedSlot.value.takeIf { Prefs.swipeSwitch.value },
+    )
+
+    /** Passe à la page suivante (step = 1) ou précédente (-1), en boucle. Faux s'il n'y a qu'une activité. */
+    private fun switchSlot(step: Int): Boolean {
+        if (!Prefs.swipeSwitch.value) return false
+        val s = currentSlots()
+        if (s.count < 2 || s.live?.ringing == true) return false
+        slotDir.value = step
+        selectedSlot.value = s.keys[(s.index + step).mod(s.count)]
+        return true
+    }
+
+    /** Une nouvelle activité arrive : on revient à la plus importante (le choix fait en glissant est oublié). */
+    private fun watchSlots() {
+        scope.launch {
+            var known = emptySet<String>()
+            LiveRepository.list.collect { list ->
+                val keys = list.map { it.key }.toSet()
+                if ((keys - known).isNotEmpty()) {
+                    slotDir.value = 1
+                    selectedSlot.value = null
+                }
+                known = keys
+            }
         }
     }
 
@@ -500,7 +561,7 @@ class IslandService : AccessibilityService() {
     /** Toucher la pilule : pour Maps, Uber… on peut choisir d'ouvrir l'appli directement. */
     private fun changeMode(m: IslandMode) {
         if (m == IslandMode.Live) {
-            val live = LiveRepository.current.value
+            val live = currentSlots().live
             if (live != null && !live.ringing && LiveReader.featureOf(live).tapOpensApp(this)) {
                 onLiveTap(live, LiveTap.Open)
                 return
@@ -560,5 +621,7 @@ class IslandService : AccessibilityService() {
 
     private companion object {
         const val MESSAGE_SHOW_MS = 6000L
+        /** Distance à parcourir de côté pour changer d'activité. */
+        const val SWIPE_DP = 28f
     }
 }

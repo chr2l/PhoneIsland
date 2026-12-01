@@ -30,6 +30,8 @@ object IslandDemo {
 
     /** Durée de vie d'une fausse activité dans la pilule. */
     private const val LIVE_MS = 15_000L
+    /** « Tester plusieurs activités » : un peu plus long, le temps de glisser de l'une à l'autre. */
+    private const val SEVERAL_MS = 45_000L
 
     private val handler = Handler(Looper.getMainLooper())
 
@@ -70,7 +72,15 @@ object IslandDemo {
 
     // ---------- Activités ----------
 
-    fun live(ctx: Context, feature: LiveFeature) {
+    /**
+     * Plusieurs fausses activités en même temps (minuteur, Maps, séance de sport) pour essayer
+     * le glissement sur la pilule. Si de la musique joue, elle fait une page de plus.
+     */
+    fun several(ctx: Context) {
+        listOf(LiveFeature.Timers, LiveFeature.Navigation, LiveFeature.Workout).forEach { live(ctx, it, SEVERAL_MS) }
+    }
+
+    fun live(ctx: Context, feature: LiveFeature, durationMs: Long = LIVE_MS) {
         val now = System.currentTimeMillis()
         val image = initialBitmap("L", 0xFF5B7BD1.toInt()).takeIf { feature.showImage(ctx) }
         val base = LiveActivity(
@@ -79,7 +89,7 @@ object IslandDemo {
             packageName = ctx.packageName,
             title = "",
             text = "",
-            until = now + LIVE_MS,
+            until = now + durationMs,
         )
         val a: LiveActivity = when (feature) {
             LiveFeature.Charging -> return alert(AlertKind.Charging, "Charge", "Plein dans 1 h 05", level = 42)
@@ -137,7 +147,7 @@ object IslandDemo {
             )
         }
         LiveRepository.put(a)
-        handler.postDelayed({ LiveRepository.expire() }, LIVE_MS + 300)
+        handler.postDelayed({ LiveRepository.expire() }, durationMs + 300)
     }
 
     /** Ferme une fausse activité (appuyée sur Décrocher, Refuser…). */

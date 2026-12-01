@@ -415,6 +415,25 @@ private fun PositionSection(tick: Int) {
             Prefs.setHideInFullscreen(ctx, it)
         }
     }
+
+    Section("Plusieurs activités en même temps") {
+        val swipe by Prefs.swipeSwitch.collectAsState()
+        ToggleRow("Glisser sur la pilule pour passer d'une activité à l'autre", null, swipe, enabled = true) {
+            Prefs.setSwipeSwitch(ctx, it)
+        }
+        Text(
+            "Musique + minuteur, Maps… : glisse à gauche ou à droite sur la pilule. " +
+                "Les petits points en bas de la pilule montrent combien d'activités tournent et laquelle est affichée.",
+            color = Muted, fontSize = 13.sp,
+        )
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = { com.maitre.island.demo.IslandDemo.several(ctx) },
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Accent),
+        ) { Text("Tester avec 3 activités") }
+        Text("Minuteur, Maps et sport pendant 45 secondes. Lance aussi de la musique pour avoir 4 pages.", color = Muted, fontSize = 12.sp)
+    }
 }
 
 @Composable

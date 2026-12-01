@@ -9,6 +9,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -138,6 +140,9 @@ fun Island(
     highlight: Boolean = false,
     onMessageTap: (IncomingMessage, MessageTap) -> Unit = { _, _ -> },
     style: IslandStyle = IslandStyle(),
+    /** Plusieurs activités en même temps : laquelle est affichée (petits points en bas de la pilule). */
+    slots: PillSlots = PillSlots(),
+    showDots: Boolean = true,
 ) {
     val expanded = mode != IslandMode.Collapsed
     val look = IslandLook(style)
@@ -193,6 +198,8 @@ fun Island(
                 onDrag = onDrag,
                 onDragEnd = onDragEnd,
                 live = live,
+                slots = slots,
+                showDots = showDots,
             )
 
             IslandMode.Live -> if (live != null) {
@@ -246,6 +253,8 @@ private fun CollapsedPill(
     onDrag: (dx: Float, dy: Float) -> Unit,
     onDragEnd: () -> Unit,
     live: LiveActivity? = null,
+    slots: PillSlots = PillSlots(),
+    showDots: Boolean = false,
 ) {
     val tap by rememberUpdatedState(onTap)
     val drag by rememberUpdatedState(onDrag)
@@ -254,7 +263,7 @@ private fun CollapsedPill(
     val wide = media != null || live != null
     val gesture = remember { PillGesture() }
 
-    Row(
+    Box(
         Modifier
             .height((LocalPillHeight.current * scale).dp)
             .width(((if (wide) PILL_WIDE_DP else PILL_IDLE_DP) * scale).dp)
@@ -280,17 +289,60 @@ private fun CollapsedPill(
                     }
                 }
                 true
-            }
-            .padding(horizontal = (8 * scale).dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+            },
     ) {
-        if (live != null) {
-            // Appel, minuteur, Maps… passent avant la musique.
-            LivePillContent(live, scale)
-        } else if (media != null) {
-            AlbumArt(media.art, (22 * scale).dp, CircleShape)
-            Equalizer(media.isPlaying)
+        // Glisser d'une activité à l'autre : l'ancienne part sur le côté, la nouvelle arrive de l'autre.
+        // contentKey = la clé seule : un minuteur qui avance ne relance pas l'animation.
+        AnimatedContent(
+            targetState = PillPage(slots.key, slots.dir, live, media),
+            contentKey = { it.key },
+            transitionSpec = {
+                val d = targetState.dir
+                (slideInHorizontally(tween(260)) { w -> d * w / 3 } + fadeIn(tween(220))) togetherWith
+                    (slideOutHorizontally(tween(220)) { w -> -d * w / 3 } + fadeOut(tween(160)))
+            },
+            label = "pillPage",
+            modifier = Modifier.fillMaxSize(),
+        ) { page ->
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = (8 * scale).dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                if (page.live != null) {
+                    // Appel, minuteur, Maps… passent avant la musique (sauf si on a glissé dessus).
+                    LivePillContent(page.live, scale)
+                } else if (page.media != null) {
+                    AlbumArt(page.media.art, (22 * scale).dp, CircleShape)
+                    Equalizer(page.media.isPlaying)
+                }
+            }
+        }
+        if (showDots && slots.count > 1) {
+            PageDots(slots.count, slots.index, Modifier.align(Alignment.BottomCenter).padding(bottom = (3 * scale).dp))
+        }
+    }
+}
+
+/** Ce qu'affiche la pilule repliée à un instant donné. */
+private data class PillPage(val key: String, val dir: Int, val live: LiveActivity?, val media: MediaState?)
+
+/** Petits points discrets : combien d'activités tournent, et laquelle est affichée (le trait allongé). */
+@Composable
+private fun PageDots(count: Int, index: Int, modifier: Modifier = Modifier) {
+    val n = count.coerceAtMost(5)
+    val current = index.coerceAtMost(n - 1)
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+        repeat(n) { i ->
+            val active = i == current
+            val w by animateDpAsState(if (active) 9.dp else 3.dp, tween(220), label = "dot$i")
+            Box(
+                Modifier
+                    .height(3.dp)
+                    .width(w)
+                    .clip(CircleShape)
+                    .background(if (active) LocalIslandAccent.current else Color.White.copy(alpha = 0.35f))
+            )
         }
     }
 }
