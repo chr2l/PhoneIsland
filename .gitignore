@@ -4,3 +4,12 @@ local.properties
 .idea/
 *.iml
 .DS_Store
+# Ne jamais committer : clé de signature, mots de passe, APK
+*.jks
+*.keystore
+*.p12
+KEYSTORE_*.txt
+.env
+*.apk
+*.aab
+*.log

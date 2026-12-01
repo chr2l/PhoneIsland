@@ -2,7 +2,7 @@
 
 Une pilule noire qui entoure la caméra frontale et s'ouvre en panneau, comme sur iPhone.
 
-## Ce que fait la v0.1
+## Fonctions
 
 | Fonction | Comment |
 |---|---|
@@ -14,7 +14,7 @@ Une pilule noire qui entoure la caméra frontale et s'ouvre en panneau, comme su
 
 ## Installer
 
-1. Ouvre le dossier dans **Android Studio** (Ladybug ou plus récent) et lance sur le téléphone, *ou* pousse sur GitHub : le workflow `Build APK` produit l'APK à télécharger dans l'onglet Actions.
+1. Télécharge le dernier APK : **[island.apk](https://github.com/chr2l/PhoneIsland/releases/download/latest/island.apk)** (page [Releases](https://github.com/chr2l/PhoneIsland/releases/tag/latest)). Android demandera d'autoriser l'installation depuis ton navigateur.
 2. Dans l'appli Island :
    - active le **service d'accessibilité** ;
    - autorise l'**accès aux notifications** ;
@@ -23,11 +23,18 @@ Une pilule noire qui entoure la caméra frontale et s'ouvre en panneau, comme su
 3. **Mises à jour** : bouton « Mettre à jour » en haut de l'appli (la première fois, autorise Island à installer des applis).
 4. Nothing OS peut tuer les services en arrière-plan : Paramètres → Batterie → Island → *Aucune restriction*.
 
+**Vie privée** : le service d'accessibilité sert seulement à dessiner l'île par-dessus les autres applis, et l'accès aux notifications à afficher médias, messages et activités dans l'île. Tout reste sur le téléphone. Rien n'est envoyé sur Internet, sauf le téléchargement des mises à jour depuis ce dépôt.
+
+## Compiler soi-même
+
+Android Studio (Ladybug ou plus récent), JDK 17, puis `./gradlew assembleDebug`. Chaque push sur GitHub construit aussi l'APK (workflow `Build APK`) et le publie dans la release `latest`. L'APK release est signé avec une clé fournie par les secrets GitHub `KEYSTORE_BASE64` et `KEYSTORE_PASSWORD` ; sans eux, le workflow produit un APK debug.
+
 ## Architecture
 
 ```
 app/src/main/java/com/maitre/island/
 ├── Prefs.kt                     réglages (retouche de position, messages)
+├── update/Updater.kt            bouton « Mettre à jour » (télécharge la dernière release)
 ├── live/
 │   ├── LiveActivity.kt          activités en cours + alertes passagères (LiveRepository)
 │   ├── LiveReader.kt            notification → appel, minuteur, alarme, Maps, VTC, téléchargement
@@ -62,5 +69,4 @@ app/src/main/java/com/maitre/island/
 
 **Confort**
 - Glisser gauche/droite sur la pilule pour piste précédente/suivante.
-- Masquer l'île en plein écran (vidéo, jeux).
 - Couleur de l'égaliseur tirée de la pochette.
