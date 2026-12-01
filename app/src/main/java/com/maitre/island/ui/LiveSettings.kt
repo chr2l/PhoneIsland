@@ -39,10 +39,10 @@ fun LiveSection(tick: Int, onOptions: (LiveFeature) -> Unit) {
     }
     val callsOk = remember(tick, permTick) { granted(ctx, Manifest.permission.ANSWER_PHONE_CALLS) }
 
-    Section("6. Activités en direct") {
+    Section("Activités") {
         Text(
             "En plus de la musique et des messages, l'île peut afficher ces activités. " +
-                "Elles utilisent l'accès aux notifications (étape 2). Touche ⚙ pour régler chacune.",
+                "Elles utilisent l'accès aux notifications (onglet Accueil). Touche ⚙ pour régler chacune.",
             color = SettingsMuted, fontSize = 14.sp,
         )
         LiveFeature.entries.forEach { feature ->

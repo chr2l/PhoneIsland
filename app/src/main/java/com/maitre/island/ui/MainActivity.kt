@@ -26,10 +26,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.maitre.island.live.LiveFeature
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.Button
@@ -76,105 +89,253 @@ import kotlin.math.roundToInt
 
 private val Card = Color(0xFF161616)
 private val Muted = Color(0xFF9A9A9A)
+private val Ok = Color(0xFF5BD178)
 
-/** Écran de configuration : permissions, position de la pilule, messages. */
+/** Les onglets du tableau de bord, dans l'ordre de la barre du bas. */
+private enum class Tab(val label: String, val icon: ImageVector) {
+    Home("Accueil", Icons.Rounded.Home),
+    Island("Île", Icons.Rounded.Tune),
+    Messages("Messages", Icons.AutoMirrored.Rounded.Chat),
+    Live("Activités", Icons.Rounded.Bolt),
+    Settings("Réglages", Icons.Rounded.Settings),
+}
+
+/** Tableau de bord : un onglet par thème (état, position, messages, activités, réglages). */
 class MainActivity : ComponentActivity() {
     // Incrémenté à chaque retour sur l'appli pour revérifier les permissions.
     private val resumeTick = mutableIntStateOf(0)
+    private val resumed = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Prefs.load(this)
-        setContent { IslandTheme { SetupScreen(resumeTick.intValue) } }
+        setContent { IslandTheme { SetupScreen(resumeTick.intValue, resumed.value) } }
     }
 
     override fun onResume() {
         super.onResume()
-        Prefs.editing.value = true
+        resumed.value = true
         resumeTick.intValue++
     }
 
     override fun onPause() {
         super.onPause()
+        resumed.value = false
         Prefs.editing.value = false
     }
 }
 
 @Composable
-private fun SetupScreen(tick: Int) {
+private fun SetupScreen(tick: Int, resumed: Boolean) {
     val ctx = LocalContext.current
     val a11y = remember(tick) { isAccessibilityEnabled(ctx) }
     val notif = remember(tick) { NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName) }
-    // Écran de détail d'une appli ou d'une activité (null = écran principal).
+    var tabIndex by rememberSaveable { mutableIntStateOf(0) }
+    val tab = Tab.entries[tabIndex]
+    // Écran de détail d'une appli ou d'une activité (null = onglets).
     var target by remember { mutableStateOf<OptionsTarget?>(null) }
     BackHandler(enabled = target != null) { target = null }
-    val mainScroll = rememberScrollState()
+    BackHandler(enabled = target == null && tab != Tab.Home) { tabIndex = Tab.Home.ordinal }
+
+    // Contour orange autour de l'île seulement pendant qu'on règle sa position.
+    LaunchedEffect(resumed, tab, target) {
+        Prefs.editing.value = resumed && tab == Tab.Island && target == null
+    }
+
+    val scrolls = remember { Tab.entries.map { ScrollState(0) } }
     val detailScroll = remember(target) { ScrollState(0) }
 
     Column(
         Modifier
             .fillMaxSize()
             .background(Color.Black)
-            .safeDrawingPadding()
-            .verticalScroll(if (target == null) mainScroll else detailScroll)
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+            .safeDrawingPadding(),
     ) {
-        val shown = target
-        if (shown != null) {
-            OptionsScreen(shown, onBack = { target = null })
-        } else {
-            Spacer(Modifier.height(24.dp))
-            Text("Island", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold)
-            Text("Ta Dynamic Island pour Nothing Phone (3a) Pro", color = Muted)
-
-            Step(
-                done = a11y,
-                title = "1. Service d'accessibilité",
-                body = "Affiche l'île autour de la caméra, par-dessus les autres applis.",
-                action = "Activer",
-            ) { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-
-            Step(
-                done = notif,
-                title = "2. Accès aux notifications",
-                body = "Permet de voir et contrôler la musique en cours, et d'afficher dans l'île les messages reçus (WhatsApp, SMS, Gmail…).",
-                action = "Autoriser",
-            ) { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-
-            Section("« Paramètre restreint » ?") {
-                Text(
-                    "Si l'appli est installée hors Play Store, Android bloque ces deux réglages. " +
-                        "Ouvre les infos de l'appli, menu ⋮, puis « Autoriser les paramètres restreints ».",
-                    color = Muted, fontSize = 14.sp,
-                )
-                TextButton(onClick = {
-                    ctx.startActivity(
-                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))
-                    )
-                }) { Text("Infos de l'appli") }
+        Column(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(if (target == null) scrolls[tabIndex] else detailScroll)
+                .padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            val shown = target
+            if (shown != null) {
+                OptionsScreen(shown, onBack = { target = null })
+            } else {
+                Spacer(Modifier.height(16.dp))
+                when (tab) {
+                    Tab.Home -> HomeTab(tick, a11y, notif) { tabIndex = it.ordinal }
+                    Tab.Island -> {
+                        TabTitle("Position de l'île", "Pendant que tu es sur cet onglet, l'île a un contour orange pour bien la voir.")
+                        PositionSection(tick)
+                    }
+                    Tab.Messages -> {
+                        TabTitle("Messages", "Montre dans l'île les messages qui arrivent.")
+                        MessagesSection(tick) { target = it }
+                    }
+                    Tab.Live -> {
+                        TabTitle("Activités en direct", "Appels, minuteurs, trajets, téléchargements… suivis dans l'île.")
+                        LiveSection(tick) { target = OptionsTarget.Live(it) }
+                    }
+                    Tab.Settings -> {
+                        TabTitle("Réglages", null)
+                        SettingsTab(tick)
+                    }
+                }
             }
-
-            UpdateSection(tick)
-
-            PositionSection(tick)
-
-            MessagesSection(tick) { target = it }
-
-            LiveSection(tick) { target = OptionsTarget.Live(it) }
-
-            Section("Utilisation") {
-                Text(
-                    "• Un message arrive : l'île s'élargit quelques secondes (réglable par appli). Touche-la pour ouvrir la conversation\n" +
-                        "• Appel, minuteur, Maps, Uber… : visibles dans la pilule. Touche-la pour les détails\n" +
-                        "• Touche l'île : contrôles de la musique en cours\n" +
-                        "• Appui long puis glisser : déplacer l'île\n" +
-                        "• Touche à côté : l'île se replie",
-                    color = Muted, fontSize = 14.sp,
-                )
+            Spacer(Modifier.height(24.dp))
+        }
+        if (target == null) {
+            NavigationBar(containerColor = Color(0xFF101010), windowInsets = WindowInsets(0)) {
+                Tab.entries.forEach { t ->
+                    NavigationBarItem(
+                        selected = t == tab,
+                        onClick = { tabIndex = t.ordinal },
+                        icon = { Icon(t.icon, null) },
+                        label = { Text(t.label, fontSize = 12.sp, maxLines = 1) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Color.White,
+                            selectedTextColor = Color.White,
+                            indicatorColor = Accent.copy(alpha = 0.35f),
+                            unselectedIconColor = Muted,
+                            unselectedTextColor = Muted,
+                        ),
+                    )
+                }
             }
         }
-        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun TabTitle(title: String, subtitle: String?) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(title, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        if (subtitle != null) Text(subtitle, color = Muted, fontSize = 14.sp)
+    }
+}
+
+@Composable
+private fun HomeTab(tick: Int, a11y: Boolean, notif: Boolean, goTo: (Tab) -> Unit) {
+    val ctx = LocalContext.current
+    val missing = listOf(a11y, notif).count { !it }
+
+    Text("Island", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+    Text("Une île animée autour de la caméra, pour la musique, les messages et les activités en cours.", color = Muted)
+
+    // État général, en un coup d'œil.
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(if (missing == 0) Ok.copy(alpha = 0.15f) else Accent.copy(alpha = 0.18f), RoundedCornerShape(20.dp))
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            if (missing == 0) Icons.Rounded.CheckCircle else Icons.Rounded.Info,
+            null,
+            tint = if (missing == 0) Ok else Accent,
+            modifier = Modifier.size(28.dp),
+        )
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text(
+                if (missing == 0) "L'île est prête" else if (missing == 1) "Encore 1 autorisation" else "Encore 2 autorisations",
+                color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                if (missing == 0) "Tout est activé. Règle le reste dans les onglets du bas."
+                else "Active ce qui manque ci-dessous pour faire apparaître l'île.",
+                color = Muted, fontSize = 14.sp,
+            )
+        }
+    }
+
+    Step(
+        done = a11y,
+        title = "Afficher l'île",
+        body = "Le service d'accessibilité dessine l'île autour de la caméra, par-dessus les autres applis.",
+        action = "Activer",
+    ) { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+
+    Step(
+        done = notif,
+        title = "Lire les notifications",
+        body = "Pour montrer la musique, les messages (WhatsApp, SMS, Gmail…) et les activités en cours.",
+        action = "Autoriser",
+    ) { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+
+    if (missing > 0) RestrictedHelp()
+
+    // Raccourcis vers les autres onglets, avec leur état.
+    val messagesOn = remember(tick) { Prefs.messagesEnabled(ctx) }
+    val liveOn = remember(tick) { LiveFeature.entries.count { it.isOn(ctx) } }
+    Section("Raccourcis") {
+        ShortcutRow(Tab.Island, "Position et taille de l'île") { goTo(Tab.Island) }
+        ShortcutRow(Tab.Messages, if (messagesOn) "Aperçu activé" else "Aperçu désactivé") { goTo(Tab.Messages) }
+        ShortcutRow(Tab.Live, "$liveOn sur ${LiveFeature.entries.size} activées") { goTo(Tab.Live) }
+    }
+
+    Section("Comment ça marche") {
+        Text(
+            "• Touche l'île : contrôles de la musique en cours\n" +
+                "• Un message arrive : l'île s'élargit quelques secondes. Touche-la pour ouvrir la conversation\n" +
+                "• Appel, minuteur, Maps, Uber… : visibles dans l'île. Touche-la pour les détails\n" +
+                "• Appui long puis glisser : déplacer l'île\n" +
+                "• Touche à côté : l'île se replie",
+            color = Muted, fontSize = 14.sp,
+        )
+    }
+}
+
+@Composable
+private fun ShortcutRow(tab: Tab, status: String, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(tab.icon, null, tint = Accent, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(tab.label, color = Color.White, fontSize = 15.sp)
+            Text(status, color = Muted, fontSize = 13.sp)
+        }
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Muted)
+    }
+}
+
+@Composable
+private fun RestrictedHelp() {
+    val ctx = LocalContext.current
+    Section("Réglage bloqué (« paramètre restreint ») ?") {
+        Text(
+            "Si l'appli est installée hors Play Store, Android peut bloquer ces réglages. " +
+                "Ouvre les infos de l'appli, menu ⋮ en haut à droite, puis « Autoriser les paramètres restreints ».",
+            color = Muted, fontSize = 14.sp,
+        )
+        TextButton(onClick = {
+            ctx.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))
+            )
+        }) { Text("Infos de l'appli") }
+    }
+}
+
+@Composable
+private fun SettingsTab(tick: Int) {
+    UpdateSection(tick)
+    RestrictedHelp()
+    Section("À propos") {
+        Text(
+            "Island est une appli libre (licence GPL v3). Tes messages et notifications " +
+                "ne sont envoyés nulle part : tout reste sur ton téléphone.",
+            color = Muted, fontSize = 14.sp,
+        )
     }
 }
 
@@ -218,11 +379,11 @@ private fun PositionSection(tick: Int) {
     val spot = remember(tick) { CameraSpot.find(ctx) }
     val phone = remember { CameraSpot.phoneName() }
 
-    Section("3. Position de l'île") {
+    Section("Placement automatique") {
         Text(
             if (spot.detected) "✓ $phone : caméra trouvée, l'île se place toute seule dessus."
             else "$phone : ce téléphone n'indique pas où est sa caméra. L'île est centrée en haut ; ajuste-la ci-dessous.",
-            color = if (spot.detected) Color(0xFF5BD178) else Muted, fontSize = 14.sp,
+            color = if (spot.detected) Ok else Muted, fontSize = 14.sp,
         )
         Text(
             "Écran ${spot.screenWidth} px · caméra x=${spot.centerX} y=${spot.centerY}" +
@@ -242,12 +403,15 @@ private fun PositionSection(tick: Int) {
         AdjustSlider("Taille de l'île", adjust.sizePct, 60..130, "%") {
             Prefs.setAdjust(ctx, adjust.copy(sizePct = it))
         }
-        val hideFs by Prefs.hideInFullscreen.collectAsState()
-        ToggleRow("Cacher l'île pendant une vidéo ou un média en plein écran", null, hideFs, enabled = true) {
-            Prefs.setHideInFullscreen(ctx, it)
-        }
         if (adjust != PillAdjust()) {
             TextButton(onClick = { Prefs.resetAdjust(ctx) }) { Text("Remettre la position automatique") }
+        }
+    }
+
+    Section("Plein écran") {
+        val hideFs by Prefs.hideInFullscreen.collectAsState()
+        ToggleRow("Cacher l'île pendant une vidéo ou un jeu en plein écran", null, hideFs, enabled = true) {
+            Prefs.setHideInFullscreen(ctx, it)
         }
     }
 }
@@ -280,7 +444,7 @@ private fun MessagesSection(tick: Int, onOptions: (OptionsTarget) -> Unit) {
             .sortedBy { (_, icon) -> icon == null }
     }
 
-    Section("4. Aperçu des messages") {
+    Section("Aperçu des messages") {
         Text(
             "Quand un message arrive, l'île s'élargit et montre l'appli, l'expéditeur et le début du texte. " +
                 "Choisis les applis concernées, et touche ⚙ pour régler chacune (durée, texte masqué, photo…).",
