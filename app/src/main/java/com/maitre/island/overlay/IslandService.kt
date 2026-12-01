@@ -147,6 +147,7 @@ class IslandService : AccessibilityService() {
                 val live by LiveRepository.current.collectAsState()
                 val alert by LiveRepository.alert.collectAsState()
                 val camClear by cameraClearDp.collectAsState()
+                val editing by Prefs.editing.collectAsState()
                 val expanded = m != IslandMode.Collapsed
                 IslandTheme {
                   // La fenêtre est plus grande que l'île : l'île est centrée en haut,
@@ -173,6 +174,7 @@ class IslandService : AccessibilityService() {
                         alert = alert,
                         onLiveTap = ::onLiveTap,
                         cameraClearDp = camClear,
+                        highlight = editing,
                     )
                   }
                 }
