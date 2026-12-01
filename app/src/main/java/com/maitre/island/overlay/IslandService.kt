@@ -35,6 +35,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
 import com.maitre.island.ADJUST_MAX_DP
 import com.maitre.island.Prefs
+import com.maitre.island.demo.IslandDemo
 import com.maitre.island.live.LiveActivity
 import com.maitre.island.live.LiveKind
 import com.maitre.island.live.LiveFeature
@@ -508,6 +509,12 @@ class IslandService : AccessibilityService() {
     }
 
     private fun onLiveTap(live: LiveActivity, tap: LiveTap) {
+        // Activité de test (bouton « Tester ») : les boutons la ferment simplement.
+        if (IslandDemo.isDemo(live.key) && tap != LiveTap.Open) {
+            LiveRepository.remove(live.key)
+            mode.value = IslandMode.Collapsed
+            return
+        }
         when (tap) {
             LiveTap.Open -> {
                 mode.value = IslandMode.Collapsed

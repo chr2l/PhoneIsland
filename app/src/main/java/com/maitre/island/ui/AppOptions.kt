@@ -17,6 +17,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PlayArrow
+import com.maitre.island.demo.IslandDemo
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -53,6 +55,7 @@ sealed interface OptionsTarget {
 
 @Composable
 fun OptionsScreen(target: OptionsTarget, onBack: () -> Unit) {
+    val ctx = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -69,6 +72,12 @@ fun OptionsScreen(target: OptionsTarget, onBack: () -> Unit) {
                 is OptionsTarget.Live -> target.feature.label
             }
             Text(title, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        }
+        TestButton {
+            when (target) {
+                is OptionsTarget.Message -> IslandDemo.message(ctx, target.source)
+                is OptionsTarget.Live -> IslandDemo.live(ctx, target.feature)
+            }
         }
         when (target) {
             is OptionsTarget.Message -> MessageOptionsContent(target.source)
@@ -244,6 +253,24 @@ private fun formatSeconds(ms: Int): String =
     if (ms % 1000 == 0) "${ms / 1000} s" else "%.1f s".format(ms / 1000f).replace('.', ',')
 
 // ---------- Petits éléments communs ----------
+
+/** Envoie un exemple dans l'île, avec les réglages ci-dessous, pour voir le rendu tout de suite. */
+@Composable
+private fun TestButton(onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().background(Color(0xFF161616), RoundedCornerShape(20.dp)).padding(16.dp)) {
+        androidx.compose.material3.Button(
+            onClick = onClick,
+            modifier = Modifier.fillMaxWidth(),
+            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Accent),
+        ) {
+            Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Tester dans l'île")
+        }
+        Spacer(Modifier.height(6.dp))
+        Hint("Un faux exemple s'affiche en haut de l'écran, avec les réglages choisis ci-dessous. Change un réglage puis reteste.")
+    }
+}
 
 /** Choix unique parmi quelques options, en pastilles. */
 @Composable
