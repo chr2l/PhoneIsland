@@ -67,7 +67,7 @@ private fun FeatureToggle(feature: LiveFeature, onOptions: () -> Unit) {
     val ctx = LocalContext.current
     var on by remember(feature) { mutableStateOf(feature.isOn(ctx)) }
     Column {
-        ToggleRow(feature.label, null, on, enabled = true, onOptions = onOptions.takeIf { on }) {
+        ToggleRow(feature.label, null, on, enabled = true, onOptions = onOptions.takeIf { on && feature.hasOptions }) {
             on = it
             feature.set(ctx, it)
         }

@@ -28,16 +28,21 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.Euro
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.LocalTaxi
 import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.material.icons.rounded.ShoppingCart
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material3.CircularProgressIndicator
@@ -86,6 +91,11 @@ private fun LiveKind.icon(): ImageVector = when (this) {
     LiveKind.Timer, LiveKind.Stopwatch -> Icons.Rounded.Timer
     LiveKind.Ride -> Icons.Rounded.LocalTaxi
     LiveKind.Download -> Icons.Rounded.Download
+    LiveKind.Workout -> Icons.Rounded.FitnessCenter
+    LiveKind.Assistant -> Icons.Rounded.AutoAwesome
+    LiveKind.Grocery -> Icons.Rounded.ShoppingCart
+    LiveKind.Payment -> Icons.Rounded.Euro
+    LiveKind.Backup -> Icons.Rounded.CloudUpload
 }
 
 private fun LiveKind.color(): Color = when (this) {
@@ -93,7 +103,17 @@ private fun LiveKind.color(): Color = when (this) {
     LiveKind.Alarm, LiveKind.Timer, LiveKind.Stopwatch -> Orange
     LiveKind.Navigation, LiveKind.Download -> Blue
     LiveKind.Ride -> Color.White
+    LiveKind.Workout -> Green
+    LiveKind.Assistant -> Accent
+    LiveKind.Grocery -> Orange
+    LiveKind.Payment -> Green
+    LiveKind.Backup -> Blue
 }
+
+/** Pas de valeur à afficher mais quelque chose avance (téléchargement qui démarre, IA qui répond). */
+private fun LiveActivity.spinning(value: String) =
+    ((kind == LiveKind.Download || kind == LiveKind.Backup) && (progress == null || progress < 0f || value.isEmpty())) ||
+        (kind == LiveKind.Assistant && until == null && value.isEmpty())
 
 /** Heure actuelle, rafraîchie deux fois par seconde (pour les chronos). */
 @Composable
@@ -121,7 +141,7 @@ private fun liveValue(live: LiveActivity): String {
         val now = rememberNow()
         return formatClock(if (live.countDown) base - now else now - base)
     }
-    if (live.kind == LiveKind.Download && live.progress != null && live.progress >= 0f) {
+    if ((live.kind == LiveKind.Download || live.kind == LiveKind.Backup) && live.progress != null && live.progress >= 0f) {
         return "${(live.progress * 100).toInt()} %"
     }
     return live.short
@@ -142,7 +162,7 @@ fun LivePillContent(live: LiveActivity, scale: Float) {
         Icon(live.kind.icon(), null, tint = color, modifier = Modifier.size(iconSize).scale(s))
     }
     val value = liveValue(live)
-    if (live.kind == LiveKind.Download && (live.progress == null || live.progress < 0f || value.isEmpty())) {
+    if (live.spinning(value)) {
         CircularProgressIndicator(Modifier.size(iconSize), color = color, strokeWidth = 2.dp)
     } else {
         Text(
@@ -184,7 +204,10 @@ fun LivePanel(live: LiveActivity, onTap: (LiveTap) -> Unit, onClose: () -> Unit)
                 Text(value, color = live.kind.color(), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             }
             if (!live.ringing) {
-                IconButton(onClick = onClose, modifier = Modifier.size(32.dp)) {
+                IconButton(
+                    onClick = { if (live.until != null) onTap(LiveTap.Dismiss) else onClose() },
+                    modifier = Modifier.size(32.dp),
+                ) {
                     Icon(Icons.Rounded.Close, "Fermer", tint = LiveMuted, modifier = Modifier.size(18.dp))
                 }
             }

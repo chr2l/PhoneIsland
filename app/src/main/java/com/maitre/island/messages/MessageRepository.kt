@@ -1,6 +1,7 @@
 package com.maitre.island.messages
 
 import android.app.PendingIntent
+import android.app.RemoteInput
 import android.graphics.Bitmap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,7 +27,23 @@ data class IncomingMessage(
     val vibrate: Boolean = false,
     /** Toucher l'aperçu ouvre la conversation (sinon il se referme simplement). */
     val tapOpens: Boolean = true,
+    /** Réponses en un geste (« 👍 », « Ok »…), envoyées sans ouvrir l'appli. */
+    val quickReply: QuickReply? = null,
+    /** Autres boutons de la notification : J'aime, Archiver, Marquer comme lu… */
+    val actions: List<MessageAction> = emptyList(),
 )
+
+/** Bouton repris de la notification d'un message. */
+data class MessageAction(val label: String, val intent: PendingIntent)
+
+/** Le champ « Répondre » de la notification, et les réponses toutes prêtes à proposer. */
+class QuickReply(val intent: PendingIntent, val inputs: Array<RemoteInput>, val suggestions: List<String>)
+
+/** Ce que l'utilisateur touche sous l'aperçu d'un message. */
+sealed interface MessageTap {
+    data class Reply(val text: String) : MessageTap
+    data class Action(val action: MessageAction) : MessageTap
+}
 
 /** Dernier message reçu, alimenté par MediaListenerService, lu par l'île. */
 object MessageRepository {
