@@ -20,6 +20,12 @@ data class IncomingMessage(
     val appIcon: Bitmap?,
     /** Ouvre la conversation quand on touche l'aperçu. */
     val open: PendingIntent?,
+    /** Durée d'affichage de l'aperçu, réglable par appli. */
+    val showMs: Long = 6000L,
+    /** Petite vibration quand l'aperçu s'ouvre. */
+    val vibrate: Boolean = false,
+    /** Toucher l'aperçu ouvre la conversation (sinon il se referme simplement). */
+    val tapOpens: Boolean = true,
 )
 
 /** Dernier message reçu, alimenté par MediaListenerService, lu par l'île. */

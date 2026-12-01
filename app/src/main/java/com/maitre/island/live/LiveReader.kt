@@ -50,6 +50,11 @@ object LiveReader {
     }
 
     private fun read(ctx: Context, sbn: StatusBarNotification): LiveActivity? {
+        val a = readRaw(ctx, sbn) ?: return null
+        return if (a.image != null && !LiveFeature.of(a.kind).showImage(ctx)) a.copy(image = null) else a
+    }
+
+    private fun readRaw(ctx: Context, sbn: StatusBarNotification): LiveActivity? {
         val pkg = sbn.packageName
         if (pkg == ctx.packageName) return null
         val n = sbn.notification

@@ -43,6 +43,7 @@ object MessageReader {
         val sourceId = source?.id ?: MessageSources.others.id
         if (source == null && !looksLikeMessage) return null
         if (!Prefs.sourceEnabled(ctx, sourceId)) return null
+        val opts = MessageOptions.load(ctx, sourceId)
 
         // Ne pas déranger : si Android coupe cette notification, l'île aussi.
         if (ranking != null) {
@@ -63,6 +64,7 @@ object MessageReader {
             val me = style.user
             if ((me.key != null && person.key == me.key) || (me.name != null && person.name == me.name)) return null
             val name = person.name?.toString() ?: title
+            if (style.isGroupConversation && !opts.showGroups) return null
             val group = style.conversationTitle?.toString()
             sender = if (style.isGroupConversation && !group.isNullOrBlank() && group != name) "$name · $group" else name
             text = last.text?.toString().orEmpty()
@@ -82,7 +84,7 @@ object MessageReader {
             lastSeen[sbn.key] = fingerprint
         }
 
-        if (avatar == null) {
+        if (avatar == null && opts.showPhoto) {
             avatar = runCatching { n.getLargeIcon()?.loadDrawable(ctx)?.toSmallBitmap() }.getOrNull()
         }
 
@@ -94,6 +96,15 @@ object MessageReader {
         if (Prefs.hideWhenLocked(ctx) && ctx.getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
             text = "Nouveau message"
         }
+        when (opts.content) {
+            MessageContent.All -> Unit
+            MessageContent.SenderOnly -> text = "Nouveau message"
+            MessageContent.AppOnly -> {
+                sender = appName
+                text = "Nouveau message"
+            }
+        }
+        if (!opts.showPhoto || opts.content == MessageContent.AppOnly) avatar = null
 
         return IncomingMessage(
             id = 0,
@@ -105,6 +116,9 @@ object MessageReader {
             avatar = avatar,
             appIcon = appIcon,
             open = n.contentIntent,
+            showMs = opts.seconds * 1000L,
+            vibrate = opts.vibrate,
+            tapOpens = opts.tapOpens,
         )
     }
 
