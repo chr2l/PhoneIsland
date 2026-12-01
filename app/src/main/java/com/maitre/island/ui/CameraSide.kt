@@ -171,6 +171,14 @@ private fun SideContent(info: SideInfo) {
     }
 }
 
+/** La musique affiche déjà ses barres animées à droite de la caméra. */
+@Composable
+internal fun musicBarsBesideCamera(): Boolean {
+    val ctx = LocalContext.current
+    val prefs by remember { CameraSidePrefs.flow(ctx) }.collectAsState()
+    return (prefs ?: CameraSide()).music == SIDE_ANIM
+}
+
 /** Petites barres de son, plus fines que celles de la pilule. */
 @Composable
 private fun MiniBars(playing: Boolean, color: Color) {

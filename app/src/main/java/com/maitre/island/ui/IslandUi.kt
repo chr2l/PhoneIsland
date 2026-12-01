@@ -459,7 +459,11 @@ private fun MediaPanel(
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            Equalizer(media.isPlaying, LocalIslandAccent.current)
+            // Pas de doublon : si les barres sont déjà à côté de la caméra, on ne les remet pas ici.
+            if (!musicBarsBesideCamera()) {
+                Spacer(Modifier.width(8.dp))
+                Box(Modifier.padding(end = 6.dp)) { Equalizer(media.isPlaying, LocalIslandAccent.current) }
+            }
         }
         Spacer(Modifier.height(8.dp))
         Progress(media)
