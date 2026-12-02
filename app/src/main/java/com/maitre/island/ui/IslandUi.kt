@@ -13,14 +13,9 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -439,23 +434,19 @@ private class PillGesture {
 
 @Composable
 private fun Equalizer(playing: Boolean, color: Color = Color.White) {
-    val transition = rememberInfiniteTransition(label = "eq")
+    // 15 images par seconde au lieu de 120 ; rien ne bouge quand la musique est en pause.
+    val t = rememberSlowClock(playing)
     Row(
         Modifier.height(16.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
-        listOf(420, 300, 520, 360).forEachIndexed { i, ms ->
-            val h by transition.animateFloat(
-                initialValue = 0.25f,
-                targetValue = 1f,
-                animationSpec = infiniteRepeatable(tween(ms, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-                label = "bar$i",
-            )
+        listOf(840, 600, 1040, 720).forEachIndexed { i, ms ->
+            val h = if (playing && t > 0) 0.25f + 0.75f * wave(t, ms, i * 0.21f) else 0.25f
             Box(
                 Modifier
                     .width(3.dp)
-                    .fillMaxHeight(if (playing) h else 0.25f)
+                    .fillMaxHeight(h)
                     .clip(RoundedCornerShape(2.dp))
                     .background(color)
             )
@@ -542,7 +533,7 @@ private fun Progress(media: MediaState) {
     LaunchedEffect(media) {
         while (true) {
             pos = media.livePosition()
-            delay(500)
+            delay(1000)
         }
     }
     val fraction = dragging ?: (pos.toFloat() / media.durationMs).coerceIn(0f, 1f)
