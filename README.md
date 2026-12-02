@@ -35,6 +35,8 @@ Android Studio (Ladybug ou plus récent), JDK 17, puis `./gradlew assembleDebug`
 app/src/main/java/com/maitre/island/
 ├── Prefs.kt                     réglages (retouche de position, messages)
 ├── SettingsBackup.kt            sauvegarder / restaurer les réglages dans un fichier
+├── IslandApp.kt                 démarrage de l'appli (branche le journal des plantages)
+├── crash/CrashLog.kt            journal local des plantages et arrêts par Android (Réglages → Plantages)
 ├── history/NotificationHistory.kt  historique local des notifications (300 dernières)
 ├── update/Updater.kt            bouton « Mettre à jour » (télécharge la dernière release)
 ├── live/

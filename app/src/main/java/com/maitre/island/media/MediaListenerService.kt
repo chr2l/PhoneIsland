@@ -35,6 +35,12 @@ class MediaListenerService : NotificationListenerService() {
     }
 
     override fun onListenerDisconnected() {
+        com.maitre.island.crash.CrashLog.note(
+            this,
+            "Lecture des notifications coupée",
+            "Android a déconnecté l'accès aux notifications : musique, messages et activités ne s'affichent plus. " +
+                "Si tu ne l'as pas coupé toi-même, redémarre le téléphone ou réactive l'accès dans l'onglet Accueil.",
+        )
         sessions?.removeOnActiveSessionsChangedListener(listener)
         sessions = null
         MediaRepository.setControllers(emptyList<MediaController>())

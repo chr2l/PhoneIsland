@@ -125,6 +125,7 @@ class IslandService : AccessibilityService() {
     private val landscape = MutableStateFlow(false)
 
     override fun onServiceConnected() {
+        com.maitre.island.crash.CrashLog.serviceStarted(this)
         Prefs.load(this)
         wm = getSystemService(WindowManager::class.java)
         showIsland()
@@ -197,6 +198,7 @@ class IslandService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        com.maitre.island.crash.CrashLog.serviceStopped(this)
         scope.cancel()
         systemEvents?.stop()
         runCatching { unregisterReceiver(screenReceiver) }

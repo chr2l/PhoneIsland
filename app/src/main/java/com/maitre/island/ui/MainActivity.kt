@@ -253,6 +253,8 @@ private fun HomeTab(tick: Int, a11y: Boolean, notif: Boolean, goTo: (Tab) -> Uni
         }
     }
 
+    CrashBanner { goTo(Tab.Settings) }
+
     Step(
         done = a11y,
         title = "Afficher l'île",
@@ -330,6 +332,7 @@ private fun RestrictedHelp() {
 @Composable
 private fun SettingsTab(tick: Int) {
     UpdateSection(tick)
+    CrashSection()
     BatterySection(tick)
     HistorySection()
     BackupSection()
