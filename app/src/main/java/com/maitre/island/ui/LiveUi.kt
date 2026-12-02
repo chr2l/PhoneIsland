@@ -188,6 +188,16 @@ fun LivePillContent(live: LiveActivity, scale: Float) {
     }
 }
 
+/** Contenu de la petite bulle séparée (deuxième activité) : photo, flèche Maps ou icône colorée. */
+@Composable
+fun LiveBubbleContent(live: LiveActivity, size: Dp) {
+    if (live.image != null) {
+        LiveImage(live.image, size, if (live.kind == LiveKind.Navigation) RoundedCornerShape(4.dp) else CircleShape)
+    } else {
+        Icon(live.kind.icon(), null, tint = live.kind.color(), modifier = Modifier.size(size))
+    }
+}
+
 // ---------- Panneau ouvert ----------
 
 @Composable
@@ -212,6 +222,10 @@ fun LivePanel(live: LiveActivity, onTap: (LiveTap) -> Unit, onClose: () -> Unit)
                 )
                 if (live.title.isNotEmpty() && live.text.isNotEmpty()) {
                     Text(live.text, color = LiveMuted, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                if (live.stale) {
+                    val min = ((System.currentTimeMillis() - live.updatedAt) / 60_000L).coerceAtLeast(1)
+                    Text("Pas de nouvelles depuis $min min", color = Orange, fontSize = 12.sp, maxLines = 1)
                 }
             }
             val value = liveValue(live)

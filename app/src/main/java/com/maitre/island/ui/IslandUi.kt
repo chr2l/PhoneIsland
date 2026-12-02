@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -40,6 +41,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -72,6 +74,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -145,6 +148,8 @@ fun Island(
     /** Plusieurs activités en même temps : laquelle est affichée (petits points en bas de la pilule). */
     slots: PillSlots = PillSlots(),
     showDots: Boolean = true,
+    /** Deux activités ou plus : la suivante dans une petite bulle séparée à droite (comme sur iPhone). */
+    showBubble: Boolean = false,
 ) {
     val expanded = mode != IslandMode.Collapsed
     val look = IslandLook(style)
@@ -181,6 +186,7 @@ fun Island(
     val bg by animateColorAsState(look.backgroundFor(bgMode, imageColor), tween(400), label = "bg")
 
     CompositionLocalProvider(LocalIslandAccent provides look.accent, LocalIslandStyle provides style) {
+    Box(contentAlignment = Alignment.TopCenter) {
     Box(
         Modifier
             .padding(PILL_PADDING_DP.dp)
@@ -261,8 +267,37 @@ fun Island(
       }
       }
     }
+    // Petite bulle séparée : posée à droite de la pilule sans la décaler (elle reste centrée sur la caméra).
+    AnimatedVisibility(
+        visible = showBubble && !expanded && slots.count > 1,
+        enter = fadeIn(tween(220)) + scaleIn(spring(dampingRatio = 0.6f, stiffness = 400f), initialScale = 0.4f),
+        exit = fadeOut(tween(150)) + scaleOut(tween(150), targetScale = 0.4f),
+        modifier = Modifier
+            .align(Alignment.TopCenter)
+            .offset(x = ((style.wideWidthDp / 2f + BUBBLE_GAP_DP + style.pillHeightDp / 2f) * scale).dp),
+    ) {
+        val size = (style.pillHeightDp * scale).dp
+        Box(
+            Modifier
+                .padding(PILL_PADDING_DP.dp)
+                .size(size)
+                .clip(CircleShape)
+                .background(look.backgroundFor(0, null)),
+            contentAlignment = Alignment.Center,
+        ) {
+            val next = slots.next
+            when {
+                next != null -> LiveBubbleContent(next, size * 0.62f)
+                slots.nextIsMedia && media != null -> AlbumArt(media.art, size * 0.72f, CircleShape)
+            }
+        }
+    }
+    }
     }
 }
+
+/** Écart entre la pilule et la petite bulle de la deuxième activité. */
+const val BUBBLE_GAP_DP = 6f
 
 // ---------- Pilule repliée : le trou de la caméra est au centre ----------
 
@@ -331,7 +366,11 @@ private fun CollapsedPill(
             modifier = Modifier.fillMaxSize(),
         ) { page ->
             Row(
-                Modifier.fillMaxSize().padding(horizontal = (8 * scale).dp),
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = (8 * scale).dp)
+                    // Activité sans nouvelles depuis un moment : grisée, comme sur iPhone.
+                    .alpha(if (page.live?.stale == true) 0.45f else 1f),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {

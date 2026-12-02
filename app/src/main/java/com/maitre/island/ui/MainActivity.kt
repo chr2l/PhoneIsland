@@ -331,6 +331,8 @@ private fun RestrictedHelp() {
 @Composable
 private fun SettingsTab(tick: Int) {
     UpdateSection(tick)
+    HistorySection()
+    BackupSection()
     RestrictedHelp()
     Section("À propos") {
         Text(
@@ -438,6 +440,16 @@ private fun PositionSection(tick: Int) {
         Text(
             "Musique + minuteur, Maps… : glisse à gauche ou à droite sur la pilule. " +
                 "Les petits points en bas de la pilule montrent combien d'activités tournent et laquelle est affichée.",
+            color = Muted, fontSize = 13.sp,
+        )
+        Spacer(Modifier.height(8.dp))
+        val bubbleOn by Prefs.bubble.collectAsState()
+        ToggleRow("Deuxième activité dans une petite bulle", null, bubbleOn, enabled = true) {
+            Prefs.setBubble(ctx, it)
+        }
+        Text(
+            "Comme sur iPhone : la pilule montre la plus importante, et la suivante attend dans une bulle à droite. " +
+                "Toucher la bulle ouvre son appli (ou sa grande vue sans les gestes iPhone).",
             color = Muted, fontSize = 13.sp,
         )
         Spacer(Modifier.height(8.dp))

@@ -17,10 +17,14 @@ data class PillSlots(
     val live: LiveActivity? = null,
     /** Sens du dernier glissement : 1 = page suivante, -1 = précédente (pour l'animation). */
     val dir: Int = 1,
+    /** L'activité suivante, montrée dans la petite bulle à droite de la pilule (null si c'est la musique). */
+    val next: LiveActivity? = null,
 ) {
     val count: Int get() = keys.size
     val key: String get() = keys.getOrNull(index) ?: ""
     val showsMedia: Boolean get() = key == MEDIA_SLOT
+    val nextKey: String get() = if (count < 2) "" else keys[(index + 1) % count]
+    val nextIsMedia: Boolean get() = nextKey == MEDIA_SLOT
 }
 
 /**
@@ -33,5 +37,6 @@ fun pillSlots(allLives: List<LiveActivity>, media: MediaState?, selected: String
     val keys = lives.map { it.key } + listOfNotNull(MEDIA_SLOT.takeIf { showMedia })
     if (keys.isEmpty()) return PillSlots(dir = dir)
     val idx = if (lives.firstOrNull()?.ringing == true) 0 else keys.indexOf(selected).takeIf { it >= 0 } ?: 0
-    return PillSlots(keys, idx, lives.firstOrNull { it.key == keys[idx] }, dir)
+    val nextKey = if (keys.size < 2) null else keys[(idx + 1) % keys.size]
+    return PillSlots(keys, idx, lives.firstOrNull { it.key == keys[idx] }, dir, lives.firstOrNull { it.key == nextKey })
 }

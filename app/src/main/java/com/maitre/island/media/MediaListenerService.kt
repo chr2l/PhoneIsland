@@ -5,6 +5,7 @@ import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import com.maitre.island.history.NotificationHistory
 import com.maitre.island.live.LiveReader
 import com.maitre.island.live.LiveRepository
 import com.maitre.island.messages.MessageReader
@@ -43,6 +44,7 @@ class MediaListenerService : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: NotificationListenerService.RankingMap?) {
         LiveReader.onPosted(this, sbn)
         runCatching { MessageReader.read(this, sbn, rankingMap) }.getOrNull()?.let(MessageRepository::post)
+        runCatching { NotificationHistory.record(this, sbn) }
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {

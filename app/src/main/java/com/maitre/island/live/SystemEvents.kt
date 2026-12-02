@@ -215,13 +215,51 @@ class SystemEvents(private val ctx: Context) {
             .let { if (it > 0) (it / 60000).toInt() else -1 }
         val below = LiveFeature.Charging.chargeBelow(ctx)
         if (below < 100 && level != null && level >= below) return
-        val text = when {
+        LiveRepository.showAlert(IslandAlert(0, AlertKind.Charging, chargeTitle(), chargeText(level, minutes), level = level))
+        // La puissance et le temps restant se stabilisent une ou deux secondes après le branchement.
+        handler.postDelayed({
+            val m = runCatching { bm.computeChargeTimeRemaining() }.getOrDefault(-1).let { if (it > 0) (it / 60000).toInt() else -1 }
+            LiveRepository.updateAlert {
+                if (it.kind == AlertKind.Charging) it.copy(title = chargeTitle(), text = chargeText(it.level, m)) else null
+            }
+        }, 2500)
+    }
+
+    private fun batteryIntent(): Intent? =
+        ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+
+    /** « Charge rapide » au-delà de 15 W, « Charge sans fil » sur un chargeur à induction. */
+    private fun chargeTitle(): String {
+        val wireless = batteryIntent()?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) == BatteryManager.BATTERY_PLUGGED_WIRELESS
+        val w = watts()
+        return when {
+            wireless -> "Charge sans fil"
+            w != null && w >= 15 -> "Charge rapide"
+            else -> "Charge"
+        }
+    }
+
+    private fun chargeText(level: Int?, minutes: Int): String {
+        val base = when {
             level == 100 -> "Chargé"
             minutes > 0 -> "Plein dans " + formatDuration(minutes)
             else -> "En charge"
         }
-        LiveRepository.showAlert(IslandAlert(0, AlertKind.Charging, "Charge", text, level = level))
+        return watts()?.let { "$base · $it W" } ?: base
     }
+
+    /**
+     * Puissance de charge approximative = courant × tension.
+     * Selon les marques, le courant est donné en µA ou en mA, positif ou négatif : on prend la valeur absolue.
+     */
+    private fun watts(): Int? = runCatching {
+        val bm = ctx.getSystemService(BatteryManager::class.java)
+        var microAmps = kotlin.math.abs(bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW).toLong())
+        if (microAmps in 1..20_000) microAmps *= 1000 // donné en mA
+        val milliVolts = batteryIntent()?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: 0
+        val w = (microAmps * milliVolts / 1_000_000_000.0).toInt()
+        w.takeIf { it in 1..200 }
+    }.getOrNull()
 
     // ---------- Mode sonnerie ----------
 
