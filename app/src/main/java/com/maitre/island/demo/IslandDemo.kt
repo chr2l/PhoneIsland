@@ -60,6 +60,11 @@ object IslandDemo {
     fun live(ctx: Context, feature: LiveFeature) = replace { showLive(ctx, feature) }
 
     private fun showMessage(ctx: Context, source: MessageSource) {
+        MessageRepository.post(sampleMessage(ctx, source))
+    }
+
+    /** Faux message avec les options de la messagerie (aussi utilisé par l'aperçu de sa page). */
+    fun sampleMessage(ctx: Context, source: MessageSource): IncomingMessage {
         val o = MessageOptions.load(ctx, source.id)
         val pkg = source.packages.firstOrNull { installed(ctx, it) } ?: source.packages.firstOrNull() ?: ctx.packageName
         val appName = source.label
@@ -74,21 +79,19 @@ object IslandDemo {
             }
         }
         val photo = o.showPhoto && o.content != MessageContent.AppOnly
-        MessageRepository.post(
-            IncomingMessage(
-                id = 0,
-                key = PREFIX + "msg_" + source.id,
-                packageName = pkg,
-                appName = appName,
-                sender = sender,
-                text = text,
-                avatar = if (photo) initialBitmap("L", 0xFF5B7BD1.toInt()) else null,
-                appIcon = appIcon(ctx, pkg),
-                open = null,
-                showMs = o.seconds * 1000L,
-                vibrate = o.vibrate,
-                tapOpens = o.tapOpens,
-            )
+        return IncomingMessage(
+            id = 0,
+            key = PREFIX + "msg_" + source.id,
+            packageName = pkg,
+            appName = appName,
+            sender = sender,
+            text = text,
+            avatar = if (photo) initialBitmap("L", 0xFF5B7BD1.toInt()) else null,
+            appIcon = appIcon(ctx, pkg),
+            open = null,
+            showMs = o.seconds * 1000L,
+            vibrate = o.vibrate,
+            tapOpens = o.tapOpens,
         )
     }
 
@@ -103,6 +106,26 @@ object IslandDemo {
     }
 
     private fun showLive(ctx: Context, feature: LiveFeature, durationMs: Long = LIVE_MS) {
+        sampleAlert(feature)?.let {
+            LiveRepository.showAlert(it)
+            demoAlertId = LiveRepository.alert.value?.id
+            return
+        }
+        val a = sampleLive(ctx, feature, durationMs) ?: return
+        LiveRepository.put(a)
+        handler.postDelayed({ LiveRepository.expire() }, durationMs + 300)
+    }
+
+    /** Fausse animation passagère (charge, écouteurs, sonnerie), ou null pour une activité qui reste. */
+    fun sampleAlert(feature: LiveFeature): IslandAlert? = when (feature) {
+        LiveFeature.Charging -> alert(AlertKind.Charging, "Charge", "Plein dans 1 h 05", level = 42)
+        LiveFeature.Bluetooth -> alert(AlertKind.Bluetooth, "Nothing Ear (a)", "Connecté", level = 80)
+        LiveFeature.Ringer -> alert(AlertKind.Ringer, "Vibreur", ringer = AudioManager.RINGER_MODE_VIBRATE)
+        else -> null
+    }
+
+    /** Fausse activité en direct avec les options choisies (aussi utilisée par l'aperçu de sa page). */
+    fun sampleLive(ctx: Context, feature: LiveFeature, durationMs: Long = LIVE_MS): LiveActivity? {
         val now = System.currentTimeMillis()
         val image = initialBitmap("L", 0xFF5B7BD1.toInt()).takeIf { feature.showImage(ctx) }
         val base = LiveActivity(
@@ -114,10 +137,7 @@ object IslandDemo {
             until = now + durationMs,
         )
         val a: LiveActivity = when (feature) {
-            LiveFeature.Charging -> return alert(AlertKind.Charging, "Charge", "Plein dans 1 h 05", level = 42)
-            LiveFeature.Bluetooth -> return alert(AlertKind.Bluetooth, "Nothing Ear (a)", "Connecté", level = 80)
-            LiveFeature.Ringer -> return alert(AlertKind.Ringer, "Vibreur", ringer = AudioManager.RINGER_MODE_VIBRATE)
-            LiveFeature.QuickReplies -> return
+            LiveFeature.Charging, LiveFeature.Bluetooth, LiveFeature.Ringer, LiveFeature.QuickReplies -> return null
             LiveFeature.Calls -> base.copy(
                 kind = LiveKind.Call, packageName = "com.google.android.dialer",
                 title = "Léa", text = "Appel entrant", image = image, ringing = true,
@@ -168,8 +188,7 @@ object IslandDemo {
                 title = "Téléchargement", text = "vacances.mp4", progress = 0.3f,
             )
         }
-        LiveRepository.put(a)
-        handler.postDelayed({ LiveRepository.expire() }, durationMs + 300)
+        return a
     }
 
     /** Ferme une fausse activité (appuyée sur Décrocher, Refuser…). */
@@ -180,10 +199,8 @@ object IslandDemo {
         title = "Réponse prête", text = "Voici trois idées de recettes rapides pour ce soir…", pop = true,
     )
 
-    private fun alert(kind: AlertKind, title: String, text: String = "", level: Int? = null, ringer: Int = 2) {
-        LiveRepository.showAlert(IslandAlert(0, kind, title, text, level = level, ringerMode = ringer))
-        demoAlertId = LiveRepository.alert.value?.id
-    }
+    private fun alert(kind: AlertKind, title: String, text: String = "", level: Int? = null, ringer: Int = 2) =
+        IslandAlert(0, kind, title, text, level = level, ringerMode = ringer)
 
     // ---------- Images ----------
 

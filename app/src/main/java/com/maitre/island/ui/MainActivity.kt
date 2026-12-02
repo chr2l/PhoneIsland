@@ -178,7 +178,7 @@ private fun SetupScreen(tick: Int, resumed: Boolean) {
                     }
                     Tab.Live -> {
                         TabTitle("Activités en direct", "Appels, minuteurs, trajets, téléchargements… suivis dans l'île.")
-                        LiveSection(tick) { target = OptionsTarget.Live(it) }
+                        LiveSection(tick) { target = it }
                     }
                     Tab.Settings -> {
                         TabTitle("Réglages", null)

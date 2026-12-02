@@ -160,11 +160,21 @@ fun Island(
 
     // Fond selon ce qui est affiché : couleur de l'île, couleur de l'image (pochette, photo), ou rien.
     val shownLive = live != null && (mode == IslandMode.Live || (mode == IslandMode.Collapsed))
+    // Chaque activité a son propre fond (page ⚙), sinon l'ancien réglage par catégorie.
     val (bgMode, bgImage) = when {
-        mode == IslandMode.Message && message != null -> style.bgMessage to (message.avatar ?: message.appIcon)
-        mode == IslandMode.Alert -> 0 to null
-        shownLive && live != null -> (if (live.kind == LiveKind.Call) style.bgCall else style.bgLive) to live.image
-        (mode == IslandMode.Media || mode == IslandMode.Collapsed) && media != null -> style.bgMusic to media.art
+        mode == IslandMode.Message && message != null -> {
+            val source = com.maitre.island.messages.MessageSources.forPackage(message.packageName)?.id ?: "others"
+            style.bgFor(com.maitre.island.BgItem.message(source), style.bgMessage) to (message.avatar ?: message.appIcon)
+        }
+        mode == IslandMode.Alert -> (alert?.let {
+            style.bgFor(com.maitre.island.BgItem.live(com.maitre.island.live.LiveFeature.of(it.kind).key), 0)
+        } ?: 0) to null
+        shownLive && live != null -> style.bgFor(
+            com.maitre.island.BgItem.live(com.maitre.island.live.LiveReader.featureOf(live).key),
+            if (live.kind == LiveKind.Call) style.bgCall else style.bgLive,
+        ) to live.image
+        (mode == IslandMode.Media || mode == IslandMode.Collapsed) && media != null ->
+            style.bgFor(com.maitre.island.BgItem.MUSIC, style.bgMusic) to media.art
         else -> 0 to null
     }
     val imageColor = remember(bgImage) { dominantColor(bgImage) }
