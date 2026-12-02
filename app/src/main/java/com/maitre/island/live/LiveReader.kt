@@ -124,6 +124,9 @@ object LiveReader {
 
     private val TIMER_WORDS = Regex("minuteur|timer|restant|remaining", RegexOption.IGNORE_CASE)
 
+    /** Fin du dernier repos pour lequel l'île s'est ouverte (par notification). */
+    private val restPopped = HashMap<String, Long>()
+
     /** Début d'un appel en cours quand l'appli ne donne pas de chrono. */
     private val firstSeen = HashMap<String, Long>()
 
@@ -230,19 +233,7 @@ object LiveReader {
                 } else null
 
             ongoing && isWorkout(pkg, n) ->
-                if (LiveFeature.Workout.isOn(ctx)) {
-                    val rest = countDown || REST_WORDS.containsMatchIn("$title $text")
-                    base.copy(
-                        kind = LiveKind.Workout,
-                        title = title.ifEmpty { if (rest) "Repos" else "Séance en cours" },
-                        chronoBase = if (chrono) n.`when` else null,
-                        countDown = countDown,
-                        short = if (chrono) "" else CLOCK_TIME.find("$title $text")?.value.orEmpty(),
-                        progress = if (max > 0) progress else null,
-                        image = runCatching { n.getLargeIcon()?.loadDrawable(ctx)?.small() }.getOrNull(),
-                        actions = actions(n),
-                    )
-                } else null
+                if (LiveFeature.Workout.isOn(ctx)) workout(ctx, sbn, base, chrono, countDown, max, progress) else null
 
             pkg in AI -> assistant(ctx, base, n, AI.getValue(pkg), ongoing, chrono, hasProgress, progress, max)
 
@@ -366,6 +357,52 @@ object LiveReader {
             until = if (ongoing) null else System.currentTimeMillis() + AI_READY_MS,
             pop = !ongoing,
         )
+    }
+
+    /** Séance de sport : on lit tout ce que l'appli donne (textes, vue personnalisée, chronos, boutons). */
+    private fun workout(
+        ctx: Context, sbn: StatusBarNotification, base: LiveActivity,
+        chrono: Boolean, countDown: Boolean, max: Int, progress: Float,
+    ): LiveActivity {
+        val n = sbn.notification
+        val app = runCatching {
+            ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(sbn.packageName, 0)).toString()
+        }.getOrDefault("")
+        val w = runCatching { WorkoutParser.read(ctx, n, app) }.getOrNull()
+        val rest = w?.restEnd != null || countDown || REST_WORDS.containsMatchIn("${base.title} ${base.text}")
+        val detail = listOfNotNull(
+            w?.let { ww -> ww.setNo?.let { "Série " + (ww.setShort.takeIf { s -> '/' in s }?.replace("/", " / ") ?: "$it") } },
+            w?.repsWeight?.takeIf { it.isNotEmpty() },
+        ).joinToString(" · ")
+        val a = base.copy(
+            kind = LiveKind.Workout,
+            title = w?.exercise?.takeIf { it.isNotEmpty() } ?: base.title.ifEmpty { if (rest) "Repos" else "Séance en cours" },
+            text = detail.ifEmpty { base.text },
+            chronoBase = w?.restEnd ?: w?.workoutStart ?: if (chrono) n.`when` else null,
+            countDown = w?.restEnd != null || (w?.workoutStart == null && countDown),
+            short = if (chrono || w?.restEnd != null || w?.workoutStart != null) "" else CLOCK_TIME.find("${base.title} ${base.text}")?.value.orEmpty(),
+            progress = w?.progress ?: if (max > 0) progress else null,
+            image = runCatching { n.getLargeIcon()?.loadDrawable(ctx)?.small() }.getOrNull(),
+            actions = actions(n).filter { it.label != w?.complete?.label },
+            workout = w,
+        )
+        // Fin du repos : l'île s'ouvre quelques secondes pour valider la série.
+        val end = w?.restEnd
+        if (w != null && end != null) {
+            if (WorkoutPrefs.openAtRestEnd(ctx)) handler.postDelayed({
+                val cur = LiveRepository.get(a.key) ?: return@postDelayed
+                val now = System.currentTimeMillis()
+                // Un nouveau repos a déjà commencé, ou on a déjà ouvert l'île pour ce repos : rien à faire.
+                if ((cur.workout?.restEnd ?: 0L) > now) return@postDelayed
+                synchronized(restPopped) {
+                    if (restPopped[a.key]?.let { kotlin.math.abs(it - end) < 3000 } == true) return@postDelayed
+                    restPopped[a.key] = end
+                }
+                val next = (cur.workout?.repsWeight?.takeIf { it.isNotEmpty() } ?: w.repsWeight)
+                LiveRepository.put(cur.copy(pop = true, text = "Repos terminé" + (next.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: "")))
+            }, (end - System.currentTimeMillis()).coerceAtLeast(0) + 300)
+        }
+        return a
     }
 
     private fun isWorkout(pkg: String, n: Notification) =

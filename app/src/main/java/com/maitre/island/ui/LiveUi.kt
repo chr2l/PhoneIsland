@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.WifiTethering
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudUpload
@@ -51,6 +52,7 @@ import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.ShoppingCart
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -71,6 +73,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -83,6 +86,8 @@ import com.maitre.island.live.IslandAlert
 import com.maitre.island.live.LiveActivity
 import com.maitre.island.live.LiveKind
 import com.maitre.island.live.LiveTap
+import com.maitre.island.live.WorkoutInfo
+import com.maitre.island.live.WorkoutPrefs
 import kotlinx.coroutines.delay
 
 private val LiveMuted = Color(0xFF9A9A9A)
@@ -163,6 +168,10 @@ private fun liveValue(live: LiveActivity): String {
 /** Contenu de la pilule repliée : une icône à gauche de la caméra, la valeur à droite. */
 @Composable
 fun LivePillContent(live: LiveActivity, scale: Float) {
+    if (live.kind == LiveKind.Workout && live.workout != null) {
+        WorkoutPill(live, live.workout, scale)
+        return
+    }
     val color = live.kind.color()
     // Ne bat que pendant une sonnerie : sinon l'icône reste immobile et l'écran n'est pas redessiné pour rien.
     val t = rememberSlowClock(live.ringing)
@@ -224,10 +233,11 @@ fun LivePanel(live: LiveActivity, onTap: (LiveTap) -> Unit, onClose: () -> Unit)
                     Text("Pas de nouvelles depuis $min min", color = Orange, fontSize = 12.sp, maxLines = 1)
                 }
             }
-            val value = liveValue(live)
+            val (value, valueColor) = if (live.workout != null) workoutRight(live, live.workout, avoidDuration = false)
+                else liveValue(live) to live.kind.color()
             if (value.isNotEmpty() && live.kind != LiveKind.Navigation) {
                 Spacer(Modifier.width(8.dp))
-                Text(value, color = live.kind.color(), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                Text(value, color = valueColor, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
             SideIndicator(CameraSidePrefs.keyFor(live), live.packageName, live.kind.sideLabel(), live.kind.color())
             if (!live.ringing) {
@@ -275,12 +285,97 @@ fun LivePanel(live: LiveActivity, onTap: (LiveTap) -> Unit, onClose: () -> Unit)
                 RoundButton(Icons.Rounded.CallEnd, if (live.ringing) "Refuser" else "Raccrocher", Red) { onTap(LiveTap.Decline) }
                 if (live.ringing) RoundButton(Icons.Rounded.Call, "Décrocher", Green) { onTap(LiveTap.Answer) }
             }
+        } else if (live.workout != null) {
+            WorkoutControls(live, live.workout, onTap)
         } else if (live.actions.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 live.actions.forEach { a -> ActionPill(a.label) { onTap(LiveTap.Action(a)) } }
             }
         }
+    }
+}
+
+// ---------- Séance de sport (Hevy, Strong, JEFIT…) ----------
+
+/** Pilule repliée d'une séance : à gauche le choix de l'utilisateur, à droite le repos puis reps × poids. */
+@Composable
+private fun WorkoutPill(live: LiveActivity, w: WorkoutInfo, scale: Float) {
+    val ctx = LocalContext.current
+    val left = remember(live) { WorkoutPrefs.left(ctx) }
+    val iconSize = (20 * scale).dp
+    val font = (13 * scale).sp
+    val leftText = when (left) {
+        WorkoutPrefs.LEFT_SET -> w.setShort
+        WorkoutPrefs.LEFT_SESSION -> if (w.exerciseNo != null) w.sessionShort else ""
+        WorkoutPrefs.LEFT_DURATION -> w.workoutStart?.let { formatClock(rememberNow() - it) }.orEmpty()
+        else -> ""
+    }
+    when {
+        leftText.isNotEmpty() -> Text(leftText, color = Green, fontSize = font, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        left == WorkoutPrefs.LEFT_SESSION && w.progress != null -> CircularProgressIndicator(
+            progress = { w.progress.coerceIn(0f, 1f) }, modifier = Modifier.size(iconSize * 0.9f),
+            color = Green, trackColor = LiveRaised, strokeWidth = (2.5f * scale).dp, gapSize = 0.dp,
+        )
+        else -> Icon(Icons.Rounded.FitnessCenter, null, tint = Green, modifier = Modifier.size(iconSize))
+    }
+    val (value, color) = workoutRight(live, w, avoidDuration = left == WorkoutPrefs.LEFT_DURATION)
+    Text(
+        value, color = color, fontSize = if (value.length > 6) font * 0.85f else font,
+        fontWeight = FontWeight.SemiBold, maxLines = 1,
+    )
+}
+
+/**
+ * Valeur de droite d'une séance : temps de repos restant (orange) ; repos fini → reps × poids
+ * de la série suivante (si activé) ; sinon durée de la séance.
+ */
+@Composable
+private fun workoutRight(live: LiveActivity, w: WorkoutInfo, avoidDuration: Boolean): Pair<String, Color> {
+    val ctx = LocalContext.current
+    val next = remember(live) { WorkoutPrefs.nextAfterRest(ctx) }
+    val now = if (w.restEnd != null || w.workoutStart != null) rememberNow() else System.currentTimeMillis()
+    return when {
+        w.restEnd != null && w.restEnd > now -> formatClock(w.restEnd - now + 999) to Orange
+        next && w.repsWeight.isNotEmpty() -> w.repsWeight to Color.White
+        w.workoutStart != null && !avoidDuration -> formatClock(now - w.workoutStart) to Green
+        w.restEnd == null && live.chronoBase == null -> live.short to Green
+        else -> "" to Green
+    }
+}
+
+/** Panneau ouvert d'une séance : réglage du repos, puis le gros bouton « Valider la série ». */
+@Composable
+private fun WorkoutControls(live: LiveActivity, w: WorkoutInfo, onTap: (LiveTap) -> Unit) {
+    val now = if (w.restEnd != null) rememberNow() else 0L
+    val resting = w.restEnd != null && w.restEnd > now
+    val used = setOfNotNull(w.complete?.label, w.skip?.label, w.minus?.label, w.plus?.label)
+    val restButtons = if (resting) listOfNotNull(w.minus, w.skip, w.plus) else emptyList()
+    val others = live.actions.filter { it.label !in used }
+    if (restButtons.isNotEmpty() || others.isNotEmpty()) {
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+            (restButtons + others).take(4).forEach { a -> ActionPill(a.label) { onTap(LiveTap.Action(a)) } }
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    val label = when {
+        w.complete != null -> "Valider la série" + (w.repsWeight.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: "")
+        else -> "Ouvrir pour valider la série"
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(50))
+            .background(if (resting) LiveRaised else Green)
+            .clickable { w.complete?.let { onTap(LiveTap.Action(it)) } ?: onTap(LiveTap.Open) }
+            .padding(vertical = 12.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.Check, null, tint = if (resting) Color.White else Color.Black, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(label, color = if (resting) Color.White else Color.Black, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

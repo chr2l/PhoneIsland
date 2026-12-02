@@ -42,6 +42,8 @@ app/src/main/java/com/maitre/island/
 ├── live/
 │   ├── LiveActivity.kt          activités en cours + alertes passagères (LiveRepository)
 │   ├── LiveReader.kt            notification → appel, minuteur, alarme, Maps, VTC, téléchargement
+│   ├── WorkoutParser.kt         séance de sport (Hevy, Strong…) : lit aussi les vues perso → repos, série, reps × poids, Valider
+│   ├── WorkoutPrefs.kt          réglages Sport (gauche de la pilule, fin du repos)
 │   ├── SystemEvents.kt          charge, écouteurs, sonnerie, batterie faible, Wi-Fi/VPN, partage, lampe, fin d'appel
 │   ├── CallAudio.kt             boutons Muet / Haut-parleur pendant un appel
 │   └── LiveFeature.kt           interrupteurs de chaque activité
