@@ -15,6 +15,8 @@
     <!-- Alertes Wi-Fi, VPN et partage de connexion (lecture seule, accordées sans demande) -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Premier lancement : demander à ne pas être coupée par l'économie de batterie -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!-- Pour savoir quelles messageries sont installées (nom + icône) -->
     <queries>

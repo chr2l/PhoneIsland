@@ -15,7 +15,7 @@ Une pilule noire qui entoure la caméra frontale et s'ouvre en panneau, comme su
 ## Installer
 
 1. Télécharge le dernier APK : **[island.apk](https://github.com/chr2l/PhoneIsland/releases/download/latest/island.apk)** (page [Releases](https://github.com/chr2l/PhoneIsland/releases/tag/latest)). Android demandera d'autoriser l'installation depuis ton navigateur.
-2. Dans l'appli Island :
+2. Au premier lancement, un **guide pas à pas** explique chaque autorisation et ouvre le bon réglage (on peut le revoir dans Réglages → « Revoir le guide »). En résumé :
    - active le **service d'accessibilité** ;
    - autorise l'**accès aux notifications** ;
    - si Android affiche « Paramètre restreint » : Infos de l'appli → ⋮ → *Autoriser les paramètres restreints*, puis recommence ;
@@ -62,6 +62,7 @@ app/src/main/java/com/maitre/island/
     ├── IslandUi.kt              pilule + panneaux Média / Message
     ├── LiveUi.kt                pilule et panneaux des activités en direct + alertes
     ├── LiveSettings.kt          section « Activités en direct » de l'écran de configuration
+    ├── Onboarding.kt            guide du premier lancement (autorisations une par une)
     └── MainActivity.kt          écran de configuration
 ```
 

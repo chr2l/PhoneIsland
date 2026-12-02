@@ -140,6 +140,12 @@ private fun SetupScreen(tick: Int, resumed: Boolean) {
     val tab = Tab.entries[tabIndex]
     // Écran de détail d'une appli ou d'une activité (null = onglets).
     var target by remember { mutableStateOf<OptionsTarget?>(null) }
+    // Premier lancement : guide pas à pas (ou rouvert depuis Réglages).
+    var guide by rememberSaveable { mutableStateOf(Onboarding.shouldShow(ctx, a11y, notif)) }
+    if (guide) {
+        OnboardingScreen(tick) { guide = false; tabIndex = Tab.Home.ordinal }
+        return
+    }
     // Carte vers laquelle défiler (recherche ou pastilles), puis à faire briller un instant.
     var pendingSection by remember { mutableStateOf<String?>(null) }
     var highlighted by remember { mutableStateOf<String?>(null) }
@@ -198,7 +204,7 @@ private fun SetupScreen(tick: Int, resumed: Boolean) {
             } else {
                 Spacer(Modifier.height(16.dp))
                 when (tab) {
-                    Tab.Home -> HomeTab(tick, a11y, notif, ::go)
+                    Tab.Home -> HomeTab(tick, a11y, notif, onGuide = { guide = true }, go = ::go)
                     Tab.Island -> {
                         TabTitle("L'île", "Position et apparence. Sur cet onglet, l'île a un contour pour bien la voir.")
                         JumpChips(
@@ -225,7 +231,7 @@ private fun SetupScreen(tick: Int, resumed: Boolean) {
                     }
                     Tab.Settings -> {
                         TabTitle("Réglages", null)
-                        SettingsTab(tick)
+                        SettingsTab(tick) { guide = true }
                     }
                 }
             }
@@ -263,7 +269,7 @@ private fun TabTitle(title: String, subtitle: String?) {
 }
 
 @Composable
-private fun HomeTab(tick: Int, a11y: Boolean, notif: Boolean, go: (SearchDest) -> Unit) {
+private fun HomeTab(tick: Int, a11y: Boolean, notif: Boolean, onGuide: () -> Unit, go: (SearchDest) -> Unit) {
     fun goTo(tab: Tab) = go(SearchDest.InTab(tab, null))
     val ctx = LocalContext.current
     val missing = listOf(a11y, notif).count { !it }
@@ -319,6 +325,7 @@ private fun HomeTab(tick: Int, a11y: Boolean, notif: Boolean, go: (SearchDest) -
     ) { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
 
     if (missing > 0) RestrictedHelp()
+    if (missing > 0) TextButton(onClick = onGuide) { Text("Besoin d'aide ? Suivre le guide pas à pas") }
 
     // Raccourcis vers les autres onglets, avec leur état.
     val messagesOn = remember(tick) { Prefs.messagesEnabled(ctx) }
@@ -380,7 +387,14 @@ private fun RestrictedHelp() {
 }
 
 @Composable
-private fun SettingsTab(tick: Int) {
+private fun SettingsTab(tick: Int, onGuide: () -> Unit) {
+    Section("Guide de démarrage") {
+        Text(
+            "Revoir les explications et vérifier chaque autorisation (île, notifications, batterie…).",
+            color = Muted, fontSize = 14.sp,
+        )
+        OutlinedButton(onClick = onGuide) { Text("Revoir le guide") }
+    }
     UpdateSection(tick)
     CrashSection()
     BatterySection(tick)
@@ -685,7 +699,7 @@ internal fun Section(title: String, content: @Composable () -> Unit) {
     }
 }
 
-private fun isAccessibilityEnabled(ctx: Context): Boolean {
+internal fun isAccessibilityEnabled(ctx: Context): Boolean {
     val me = ComponentName(ctx, IslandService::class.java)
     val enabled = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
         ?: return false

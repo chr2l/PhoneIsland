@@ -71,6 +71,7 @@ private fun perApp(label: String, keywords: String = "") =
 private val STATIC_HITS = listOf(
     tab(Tab.Home, "Afficher l'île", "Autoriser l'accessibilité", "permission service afficher"),
     tab(Tab.Home, "Lire les notifications", "Autoriser l'accès aux notifications", "permission"),
+    tab(Tab.Settings, "Guide de démarrage", "Revoir le guide", "aide premier lancement autorisations tutoriel"),
 
     tab(Tab.Island, "Placement automatique", "Position gauche / droite", "decaler deplacer centrer camera x"),
     tab(Tab.Island, "Placement automatique", "Position haut / bas", "decaler deplacer camera y"),
