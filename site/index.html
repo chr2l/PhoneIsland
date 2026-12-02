@@ -1,0 +1,196 @@
+<title>Vitrine PhoneIsland</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="polices/polices.css">
+<style>
+/* VOICE occasion, product page (charte elie.place v2 : appareil, une couleur par app)
+   IDEA la page est un appareil : un téléphone posé, l'île vit autour de la caméra, des touches alu la pilotent
+   PICTURE un grand téléphone dessiné en CSS dont la pilule s'ouvre en média, message, appel, minuteur, trajet
+   COLOUR fond nuit #0b0b0c, texte #f2f2f2, alu #d6d6d2, rouge île #ff3b47 en accent
+   TYPE Archivo étroit gras pour les titres, Manrope pour le texte, JetBrains Mono pour touches et données
+   LAYOUT laptop : titre et téléchargement à gauche, téléphone à droite sur toute la hauteur ; téléphone : titre, téléphone, touches */
+:root{color-scheme:dark;--bg:#0b0b0c;--ink:#f2f2f2;--mute:rgba(242,242,242,.6);--line:rgba(255,255,255,.14);--alu:#d6d6d2;--alu-ink:#111;--key:#f4f4f1;--scr:#0e0e0e;--acc:#ff3b47}
+:root[data-theme=light]{color-scheme:light;--bg:#ecece8;--ink:#141414;--mute:#555;--line:rgba(0,0,0,.14)}
+@media (prefers-color-scheme:light){:root:not([data-theme=dark]){color-scheme:light;--bg:#ecece8;--ink:#141414;--mute:#555;--line:rgba(0,0,0,.14)}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2{font-family:Archivo,sans-serif;font-variation-settings:"wdth" 70,"wght" 800;line-height:1.05;letter-spacing:-.02em;margin:0}
+h1{font-size:clamp(40px,6vw,72px)}
+h2{font-size:clamp(28px,3.4vw,40px);margin-bottom:18px}
+.mono{font-family:"JetBrains Mono",monospace}
+a{color:inherit}
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-top:18px;padding-bottom:0}
+.brand{display:flex;align-items:center;gap:12px;text-decoration:none;font:700 15px "JetBrains Mono",monospace}
+.brand pre{margin:0;font:700 9px/1.05 "JetBrains Mono",monospace;color:var(--acc)}
+.brand b{color:var(--acc)}
+.keybtn{display:inline-flex;align-items:center;gap:8px;font:700 14px "JetBrains Mono",monospace;text-decoration:none;color:#141414;background:var(--key);border:0;border-radius:9px;padding:11px 16px;box-shadow:0 2px 0 #a9a9a4;cursor:pointer;min-height:44px}
+.keybtn:active{transform:translateY(2px);box-shadow:none}
+.keybtn.on,.keybtn.solid{background:var(--acc);color:#fff;box-shadow:0 2px 0 #a3222b}
+.hero{display:grid;gap:clamp(24px,4vw,56px);grid-template-columns:minmax(0,1fr)}
+@media(min-width:860px){.hero{grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);align-items:center}}
+.lead{font-size:18px;color:var(--mute);max-width:34em;margin:18px 0 26px}
+.dl{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.small{font-size:14px;color:var(--mute)}
+.stage{display:flex;flex-direction:column;align-items:center;gap:18px}
+.phone{position:relative;width:min(330px,82vw);aspect-ratio:9/19.5;border-radius:46px;background:#1b1b1d;padding:11px;box-shadow:inset 0 0 0 2px #3a3a3e,0 30px 60px -30px rgba(0,0,0,.8)}
+.screen{position:relative;height:100%;border-radius:36px;overflow:hidden;background:radial-gradient(120% 70% at 30% 0%,#2a2a2e,#101012 60%);color:#ededea}
+.status{display:flex;justify-content:space-between;padding:16px 26px 0;font:600 12px Manrope,sans-serif}
+.cam{position:absolute;top:13px;left:50%;width:13px;height:13px;margin-left:-6.5px;border-radius:50%;background:#000;box-shadow:inset 0 0 0 3px #161618;z-index:3}
+.island{position:absolute;top:8px;left:50%;transform:translateX(-50%);width:96px;height:24px;border-radius:14px;background:#000;z-index:2;transition:width .45s cubic-bezier(.2,.9,.2,1.1),height .45s cubic-bezier(.2,.9,.2,1.1),border-radius .45s;display:flex;align-items:center;justify-content:space-between;padding:0 12px;overflow:hidden}
+.island.big{width:calc(100% - 20px);height:92px;border-radius:30px;align-items:flex-start;padding:14px 16px}
+.island .l,.island .r{display:flex;align-items:center;gap:8px;font:700 11px "JetBrains Mono",monospace;white-space:nowrap}
+.island .r{color:var(--acc)}
+.island .body{display:none;width:100%}
+.island.big .l,.island.big .r{display:none}
+.island.big .body{display:flex;gap:12px;align-items:center;margin-top:16px}
+.art{width:44px;height:44px;border-radius:10px;flex:none;background:linear-gradient(135deg,#ff3b47,#ffb02e)}
+.art.round{border-radius:50%;background:linear-gradient(135deg,#6d5dfc,#2f6bff)}
+.t1{font:800 14px Manrope,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t2{font-size:12px;color:#a7a7a2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acts{display:flex;gap:8px;margin-left:auto;flex:none}
+.acts span{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font:700 12px "JetBrains Mono",monospace;background:#2a2a2d}
+.acts .g{background:#1fae5b}.acts .rd{background:var(--acc)}
+.eq{display:flex;gap:2px;align-items:flex-end;height:12px}
+.eq i{width:3px;background:var(--acc);border-radius:1px;animation:eq 1s infinite ease-in-out alternate}
+.eq i:nth-child(2){animation-delay:-.4s}.eq i:nth-child(3){animation-delay:-.7s}
+@keyframes eq{from{height:3px}to{height:12px}}
+.wall{position:absolute;inset:auto 0 0;padding:0 22px 30px;display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.wall i{aspect-ratio:1;border-radius:16px;background:rgba(255,255,255,.08)}
+.clock{position:absolute;top:34%;left:0;right:0;text-align:center;font:200 64px/1 Archivo,sans-serif;font-variation-settings:"wdth" 80;color:#ededea}
+.clock small{display:block;font:600 13px Manrope,sans-serif;color:#a7a7a2;margin-top:8px}
+.keys{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;background:var(--alu);padding:10px;border-radius:12px}
+.keys .keybtn{font-size:13px;padding:9px 12px}
+.panel{background:var(--alu);color:var(--alu-ink);border-radius:14px;padding:clamp(18px,3vw,28px)}
+.tiles{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr))}
+.tile{border:1px solid var(--line);border-radius:14px;padding:22px}
+.tile h3{font:800 18px Manrope,sans-serif;margin:0 0 6px}
+.tile p{margin:0 0 12px;color:var(--mute)}
+.tags{display:flex;flex-wrap:wrap;gap:6px;list-style:none;padding:0;margin:0}
+.tags li{font:500 12px "JetBrains Mono",monospace;border:1px solid var(--line);border-radius:6px;padding:3px 8px}
+.steps{list-style:none;counter-reset:s;padding:0;margin:0;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr))}
+.steps li{counter-increment:s;background:var(--scr);color:#ededea;border-radius:6px;padding:18px;box-shadow:inset 0 2px 8px rgba(0,0,0,.6)}
+.steps li::before{content:"[" counter(s) "]";display:block;font:700 14px "JetBrains Mono",monospace;color:var(--acc);margin-bottom:6px}
+.steps small{color:#8d8d88}
+.own{display:grid;gap:20px;grid-template-columns:minmax(0,1fr);align-items:start}
+@media(min-width:860px){.own{grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr)}}
+.own p{margin:0 0 14px;color:#333}
+textarea{width:100%;min-height:190px;resize:vertical;font:500 13px/1.5 "JetBrains Mono",monospace;background:var(--scr);color:#ededea;border:0;border-radius:6px;padding:14px;box-shadow:inset 0 2px 8px rgba(0,0,0,.6)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+details{border-top:1px solid var(--line);padding:14px 0}
+details:last-child{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;font-weight:800}
+details p{color:var(--mute);margin:8px 0 0;max-width:62em}
+footer{display:flex;flex-wrap:wrap;gap:18px;justify-content:space-between;font:500 13px "JetBrains Mono",monospace;color:var(--mute);border-top:1px solid var(--line)}
+@media(prefers-reduced-motion:reduce){.island{transition-duration:.1s}.eq i{animation:none;height:8px}}
+</style>
+
+<header class="band top wrap">
+  <a class="brand" href="#haut"><pre aria-hidden="true"> ________
+( ●  ▂▅▇ )
+ ‾‾‾‾‾‾‾‾</pre><span><b>[</b>island<b>]</b></span></a>
+  <a class="keybtn solid" href="https://github.com/chr2l/PhoneIsland/releases/latest/download/island.apk">télécharger</a>
+</header>
+
+<main id="haut">
+<section class="band"><div class="wrap hero">
+  <div>
+    <h1>Une île vivante autour de ta caméra.</h1>
+    <p class="lead">Island pose une pilule noire sur la caméra de ton Android. Elle s'ouvre pour ta musique, tes messages, tes appels, tes minuteurs et tes trajets. Gratuite, libre, sans compte et sans pub.</p>
+    <div class="dl">
+      <a class="keybtn solid" href="https://github.com/chr2l/PhoneIsland/releases/latest/download/island.apk">télécharger l'apk</a>
+      <a class="keybtn" href="#le-votre">faire le mien</a>
+    </div>
+    <p class="small">Pensée pour le Nothing Phone (3a) Pro. Se cale toute seule sur la caméra des autres Android.</p>
+  </div>
+  <div class="stage">
+    <div class="phone" aria-label="Aperçu animé de l'île">
+      <div class="screen">
+        <div class="cam"></div>
+        <div class="island" id="isl"></div>
+        <div class="status"><span>9:41</span><span>5G ▂▄▆</span></div>
+        <div class="clock" id="clk">9:41<small>mardi 1 décembre</small></div>
+        <div class="wall"><i></i><i></i><i></i><i></i></div>
+      </div>
+    </div>
+    <div class="keys" role="tablist" aria-label="Choisir une activité" id="keys"></div>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>Ce que l'île sait faire</h2>
+  <div class="tiles">
+    <article class="tile"><h3>Ta musique</h3><p>Pochette et égaliseur dans la pilule. Touche-la : titre, barre de progression, précédent, pause, suivant.</p><ul class="tags"><li>Spotify</li><li>YouTube</li><li>Deezer</li></ul></article>
+    <article class="tile"><h3>Tes messages</h3><p>L'île s'élargit six secondes avec la photo du contact et le début du texte. Touche pour répondre. Texte caché si le téléphone est verrouillé.</p><ul class="tags"><li>WhatsApp</li><li>SMS</li><li>Gmail</li><li>Signal</li></ul></article>
+    <article class="tile"><h3>En direct</h3><p>Appel entrant, chrono, alarme, navigation, livraison, téléchargement, séance de sport, réponse de ton IA : tout passe dans l'île.</p><ul class="tags"><li>Maps</li><li>Waze</li><li>Uber</li><li>Hevy</li><li>Claude</li></ul></article>
+  </div>
+</div></section>
+
+<section class="band" id="installer"><div class="wrap">
+  <h2>Installer en quatre gestes</h2>
+  <ol class="steps">
+    <li>Télécharge island.apk et ouvre-le. Android te demande d'autoriser ton navigateur.<br><a class="keybtn solid" style="margin-top:12px" href="https://github.com/chr2l/PhoneIsland/releases/latest/download/island.apk">island.apk</a></li>
+    <li>Dans Island, active le service d'accessibilité et l'accès aux notifications.<br><small>« Paramètre restreint » ? Infos de l'appli, ⋮, Autoriser.</small></li>
+    <li>Pilule un peu décalée ? Appui long dessus et glisse, ou règle les curseurs.</li>
+    <li>Batterie, Island, « Aucune restriction », pour que Nothing OS ne l'endorme pas.<br><small>Les mises à jour se font ensuite depuis l'appli.</small></li>
+  </ol>
+</div></section>
+
+<section class="band" id="le-votre"><div class="wrap panel own">
+  <div>
+    <h2>Fais le tien</h2>
+    <p>Autre téléphone, autres envies ? Copie ce texte dans une IA qui sait coder (Claude, ChatGPT, Cursor). Elle te demande ton modèle et ce que tu veux voir dans l'île, puis t'aide à construire ta propre version à partir du code libre d'Island.</p>
+    <p class="small" style="color:#555">Le code est sous licence GPL-3.0 : tu peux le reprendre et le modifier, à condition de partager ta version sous la même licence.</p>
+  </div>
+  <div>
+    <textarea id="prompt" readonly aria-label="Texte à copier dans une IA">Je veux une « île dynamique » sur mon téléphone Android, comme Island (appli libre, licence GPL-3.0).
+Avant de commencer, pose-moi ces questions une par une :
+1. Quel est le modèle exact de mon téléphone, et où est sa caméra frontale ?
+2. Qu'est-ce que je veux voir dans l'île (musique, messages, appels, minuteurs, trajets, autre) ?
+3. Est-ce que j'ai un ordinateur avec Android Studio, ou faut-il construire l'APK en ligne (GitHub Actions) ?
+Ensuite, guide-moi pas à pas, en phrases simples : récupérer le code d'Island, l'adapter à mes réponses, construire l'APK, l'installer et activer les autorisations.</textarea>
+    <div class="row"><button class="keybtn solid" id="copy" type="button">copier le texte</button><span class="small" id="copied" style="color:#555" aria-live="polite"></span></div>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>Questions</h2>
+  <details><summary>Qu'est-ce qu'Island lit sur mon téléphone ?</summary><p>Le service d'accessibilité sert seulement à dessiner l'île par-dessus les autres applis. L'accès aux notifications sert à afficher musique, messages et activités. Tout reste sur ton téléphone : rien n'est envoyé sur Internet, sauf la vérification des mises à jour.</p></details>
+  <details><summary>Ça marche sur mon téléphone ?</summary><p>Island vise le Nothing Phone (3a) Pro, mais se place toute seule sur la caméra de tout Android qui déclare son encoche. Sinon, elle se met au milieu de la barre d'état et tu la déplaces à la main.</p></details>
+  <details><summary>Pourquoi pas sur le Play Store ?</summary><p>Le Play Store limite fortement les applis qui utilisent l'accessibilité. Island s'installe donc depuis son fichier APK, et se met à jour toute seule depuis l'appli.</p></details>
+  <details><summary>C'est vraiment gratuit ?</summary><p>Oui. Logiciel libre sous licence GPL-3.0, sans version payante, sans pub, sans compte.</p></details>
+</div></section>
+</main>
+
+<footer class="band wrap">
+  <span>island · par chr2l · logiciel libre (GPL-3.0) · <a href="https://github.com/chr2l/PhoneIsland" rel="noopener">code source</a></span>
+  <span><a href="mentions.html">mentions légales</a> · <a href="mailto:contact@elie.place">contact@elie.place</a></span>
+</footer>
+
+<script>
+{
+const states=[
+  {k:'musique',l:'<span class="art" style="width:16px;height:16px;border-radius:4px"></span>',r:'<span class="eq"><i></i><i></i><i></i></span>',b:'<span class="art"></span><div style="min-width:0"><div class="t1">Nuit blanche</div><div class="t2">Lia Moreno · 1:42 / 3:28</div></div><div class="acts"><span>‹‹</span><span>❚❚</span><span>››</span></div>'},
+  {k:'message',l:'<span class="art round" style="width:16px;height:16px"></span>',r:'1',b:'<span class="art round"></span><div style="min-width:0"><div class="t1">Camille · WhatsApp</div><div class="t2">On se retrouve à 19 h devant la gare ?</div></div>'},
+  {k:'appel',l:'appel',r:'0:00',b:'<span class="art round" style="background:linear-gradient(135deg,#19b46a,#13b5c2)"></span><div style="min-width:0"><div class="t1">Maman</div><div class="t2">Appel entrant</div></div><div class="acts"><span class="rd">✕</span><span class="g">✓</span></div>'},
+  {k:'minuteur',l:'⏱',r:'04:59',b:'<div style="min-width:0"><div class="t1" style="font:700 30px JetBrains Mono,monospace">04:59</div><div class="t2">Minuteur · pâtes</div></div><div class="acts"><span>❚❚</span><span class="rd">✕</span></div>'},
+  {k:'trajet',l:'↱ 300 m',r:'8 min',b:'<div style="font:700 30px JetBrains Mono,monospace;flex:none">↱</div><div style="min-width:0"><div class="t1">Dans 300 m, à droite</div><div class="t2">Rue des Lilas · arrivée 18:52</div></div>'}
+];
+const isl=document.getElementById('isl'),keys=document.getElementById('keys');
+let cur=0,timer=null;
+keys.innerHTML=states.map((s,i)=>'<button class="keybtn" role="tab" type="button" data-i="'+i+'">'+s.k+'</button>').join('');
+function show(i,open){
+  cur=i;const s=states[i];
+  isl.innerHTML='<div class="l">'+s.l+'</div><div class="r">'+s.r+'</div><div class="body">'+s.b+'</div>';
+  isl.classList.toggle('big',!!open);
+  keys.querySelectorAll('button').forEach((b,j)=>{b.classList.toggle('on',j===i);b.setAttribute('aria-selected',j===i)});
+}
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function cycle(){clearInterval(timer);if(calm)return;let open=true;timer=setInterval(()=>{if(open){isl.classList.remove('big');open=false}else{show((cur+1)%states.length,true);open=true}},2600)}
+keys.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;show(+b.dataset.i,true);cycle()});
+isl.addEventListener('click',()=>isl.classList.toggle('big'));
+show(0,true);cycle();
+const copy=document.getElementById('copy'),msg=document.getElementById('copied');
+copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(document.getElementById('prompt').value);msg.textContent='copié'}catch(e){document.getElementById('prompt').select();msg.textContent='sélectionné : fais Ctrl+C'}});
+}
+</script>
