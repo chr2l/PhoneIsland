@@ -121,6 +121,9 @@ object IslandDemo {
         LiveFeature.Charging -> alert(AlertKind.Charging, "Charge", "Plein dans 1 h 05", level = 42)
         LiveFeature.Bluetooth -> alert(AlertKind.Bluetooth, "Nothing Ear (a)", "Connecté", level = 80)
         LiveFeature.Ringer -> alert(AlertKind.Ringer, "Vibreur", ringer = AudioManager.RINGER_MODE_VIBRATE)
+        LiveFeature.BatteryLow -> alert(AlertKind.BatteryLow, "Batterie faible", "Branche bientôt le téléphone", level = 18)
+        LiveFeature.Network -> alert(AlertKind.Wifi, "Wi-Fi", "Connecté")
+        LiveFeature.Flashlight -> alert(AlertKind.Flashlight, "Lampe torche", "Allumée")
         else -> null
     }
 
@@ -137,7 +140,8 @@ object IslandDemo {
             until = now + durationMs,
         )
         val a: LiveActivity = when (feature) {
-            LiveFeature.Charging, LiveFeature.Bluetooth, LiveFeature.Ringer, LiveFeature.QuickReplies -> return null
+            LiveFeature.Charging, LiveFeature.Bluetooth, LiveFeature.Ringer, LiveFeature.QuickReplies,
+            LiveFeature.BatteryLow, LiveFeature.Network, LiveFeature.Flashlight -> return null
             LiveFeature.Calls -> base.copy(
                 kind = LiveKind.Call, packageName = "com.google.android.dialer",
                 title = "Léa", text = "Appel entrant", image = image, ringing = true,

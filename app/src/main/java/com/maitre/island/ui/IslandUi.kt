@@ -587,7 +587,7 @@ private fun MessagePanel(
     }
     // Actions rapides : réponses en un geste (envoyées tout de suite), puis J'aime, Archiver…
     val replies = message.quickReply?.suggestions.orEmpty()
-    if (replies.isNotEmpty() || message.actions.isNotEmpty()) {
+    if (replies.isNotEmpty() || message.actions.isNotEmpty() || message.otp != null) {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -595,6 +595,11 @@ private fun MessagePanel(
                 .padding(start = 14.dp, end = 14.dp, bottom = panelPadV()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            // Code de vérification : on montre les chiffres seulement si le texte du message est affiché.
+            message.otp?.let { code ->
+                val label = if (message.text.contains(code.take(3))) "Copier $code" else "Copier le code"
+                Chip(label, LocalIslandAccent.current) { onTap(MessageTap.CopyCode(code)) }
+            }
             replies.forEach { r -> Chip(r, LocalIslandAccent.current) { onTap(MessageTap.Reply(r)) } }
             message.actions.forEach { a -> Chip(a.label, Color.White) { onTap(MessageTap.Action(a)) } }
         }

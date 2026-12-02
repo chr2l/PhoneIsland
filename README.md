@@ -38,11 +38,13 @@ app/src/main/java/com/maitre/island/
 ├── live/
 │   ├── LiveActivity.kt          activités en cours + alertes passagères (LiveRepository)
 │   ├── LiveReader.kt            notification → appel, minuteur, alarme, Maps, VTC, téléchargement
-│   ├── SystemEvents.kt          charge, écouteurs Bluetooth, mode sonnerie
+│   ├── SystemEvents.kt          charge, écouteurs, sonnerie, batterie faible, Wi-Fi/VPN, partage, lampe, fin d'appel
+│   ├── CallAudio.kt             boutons Muet / Haut-parleur pendant un appel
 │   └── LiveFeature.kt           interrupteurs de chaque activité
 ├── messages/
 │   ├── MessageSources.kt        liste des messageries connues (paquets Android)
 │   ├── MessageReader.kt         notification → message (expéditeur, texte, icônes)
+│   ├── Otp.kt                   repère un code de vérification dans un message
 │   └── MessageRepository.kt     dernier message affiché dans l'île
 ├── media/
 │   ├── MediaListenerService.kt  NotificationListener → sessions média actives
@@ -62,7 +64,6 @@ app/src/main/java/com/maitre/island/
 ## Idées pour la suite
 
 **Île « vivante » (ce qui s'affiche tout seul)**
-- **Code de vérification (OTP)** : détecté dans un SMS, copié en un tap.
 
 **Spécifique Nothing**
 - **Glyph** : faire réagir la LED Glyph au rythme de la musique (SDK Glyph Developer Kit de Nothing).

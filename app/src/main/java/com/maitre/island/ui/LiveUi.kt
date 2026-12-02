@@ -27,7 +27,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.BatteryAlert
+import androidx.compose.material.icons.rounded.FlashlightOff
+import androidx.compose.material.icons.rounded.FlashlightOn
+import androidx.compose.material.icons.rounded.VpnKey
+import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material.icons.rounded.WifiOff
+import androidx.compose.material.icons.rounded.WifiTethering
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Call
@@ -51,6 +61,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -71,6 +82,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.maitre.island.live.CallAudio
 import com.maitre.island.live.AlertKind
 import com.maitre.island.live.IslandAlert
 import com.maitre.island.live.LiveActivity
@@ -84,6 +96,9 @@ private val Green = Color(0xFF34C759)
 private val Red = Color(0xFFFF453A)
 private val Blue = Color(0xFF4DA3FF)
 private val Orange = Color(0xFFFF9F0A)
+
+/** Alertes courtes (un titre et un mot) : panneau plus étroit. */
+private val SMALL_ALERTS = setOf(AlertKind.Ringer, AlertKind.Wifi, AlertKind.Vpn, AlertKind.Hotspot, AlertKind.Flashlight)
 
 private fun LiveKind.icon(): ImageVector = when (this) {
     LiveKind.Call -> Icons.Rounded.Call
@@ -234,6 +249,18 @@ fun LivePanel(live: LiveActivity, onTap: (LiveTap) -> Unit, onClose: () -> Unit)
         if (live.kind == LiveKind.Call) {
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                if (!live.ringing) {
+                    val muted by CallAudio.muted.collectAsState()
+                    val speaker by CallAudio.speaker.collectAsState()
+                    RoundButton(
+                        if (muted) Icons.Rounded.MicOff else Icons.Rounded.Mic, "Muet",
+                        if (muted) Color.White else LiveRaised, if (muted) Color.Black else Color.White,
+                    ) { onTap(LiveTap.Mute) }
+                    RoundButton(
+                        Icons.AutoMirrored.Rounded.VolumeUp, "Haut-parleur",
+                        if (speaker) Color.White else LiveRaised, if (speaker) Color.Black else Color.White,
+                    ) { onTap(LiveTap.Speaker) }
+                }
                 RoundButton(Icons.Rounded.CallEnd, if (live.ringing) "Refuser" else "Raccrocher", Red) { onTap(LiveTap.Decline) }
                 if (live.ringing) RoundButton(Icons.Rounded.Call, "Décrocher", Green) { onTap(LiveTap.Answer) }
             }
@@ -259,9 +286,9 @@ private fun ActionPill(label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun RoundButton(icon: ImageVector, label: String, color: Color, onClick: () -> Unit) {
+private fun RoundButton(icon: ImageVector, label: String, color: Color, content: Color = Color.White, onClick: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        BigButton(icon, label, container = color, content = Color.White, onClick = onClick)
+        BigButton(icon, label, container = color, content = content, onClick = onClick)
         Spacer(Modifier.height(4.dp))
         Text(label, color = LiveMuted, fontSize = 12.sp)
     }
@@ -279,7 +306,7 @@ private fun LiveImage(bitmap: Bitmap, size: Dp, shape: RoundedCornerShape) {
 fun AlertPanel(alert: IslandAlert, onClose: () -> Unit) {
     Row(
         Modifier
-            .width(if (alert.kind == AlertKind.Ringer) 240.dp else panelWidth().coerceAtMost(320.dp))
+            .width(if (alert.kind in SMALL_ALERTS) 240.dp else panelWidth().coerceAtMost(320.dp))
             .clickable(onClick = onClose)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -291,6 +318,11 @@ fun AlertPanel(alert: IslandAlert, onClose: () -> Unit) {
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Rounded.Headphones, null, tint = Blue, modifier = Modifier.size(24.dp)) }
             AlertKind.Ringer -> RingerIcon(alert.ringerMode)
+            AlertKind.BatteryLow -> AlertIcon(Icons.Rounded.BatteryAlert, Red)
+            AlertKind.Wifi -> AlertIcon(if (alert.on) Icons.Rounded.Wifi else Icons.Rounded.WifiOff, if (alert.on) Blue else LiveMuted)
+            AlertKind.Vpn -> AlertIcon(Icons.Rounded.VpnKey, if (alert.on) Green else LiveMuted)
+            AlertKind.Hotspot -> AlertIcon(Icons.Rounded.WifiTethering, if (alert.on) Orange else LiveMuted)
+            AlertKind.Flashlight -> AlertIcon(if (alert.on) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff, if (alert.on) Color(0xFFFFD60A) else LiveMuted)
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -300,11 +332,26 @@ fun AlertPanel(alert: IslandAlert, onClose: () -> Unit) {
         if (alert.level != null && alert.kind != AlertKind.Ringer) {
             Text(
                 "${alert.level} %",
-                color = if (alert.kind == AlertKind.Charging) Green else Color.White,
+                color = when (alert.kind) {
+                    AlertKind.Charging -> Green
+                    AlertKind.BatteryLow -> Red
+                    else -> Color.White
+                },
                 fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
             )
         }
     }
+}
+
+/** Icône ronde d'une petite alerte (Wi-Fi, VPN, lampe…), qui apparaît avec un léger rebond. */
+@Composable
+private fun AlertIcon(icon: ImageVector, tint: Color) {
+    val pop = remember { Animatable(0.6f) }
+    LaunchedEffect(icon) { pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 500f)) }
+    Box(
+        Modifier.size(40.dp).scale(pop.value).clip(CircleShape).background(LiveRaised),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, tint = tint, modifier = Modifier.size(24.dp)) }
 }
 
 /** Batterie qui se remplit jusqu'au niveau actuel, avec un éclair. */

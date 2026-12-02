@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.ComposeView
 import com.maitre.island.ADJUST_MAX_DP
 import com.maitre.island.Prefs
 import com.maitre.island.demo.IslandDemo
+import com.maitre.island.live.CallAudio
 import com.maitre.island.live.LiveActivity
 import com.maitre.island.live.LiveKind
 import com.maitre.island.live.LiveFeature
@@ -136,6 +137,30 @@ class IslandService : AccessibilityService() {
         watchSlots()
         watchForeground()
         systemEvents = SystemEvents(this).also { it.start() }
+        watchScreen()
+    }
+
+    /** Écran éteint : animations en pause et île repliée, pour ne pas user la batterie pour rien. */
+    private val screenReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: android.content.Context, intent: Intent) {
+            when (intent.action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    if (mode.value != IslandMode.Collapsed && LiveRepository.current.value?.ringing != true) mode.value = IslandMode.Collapsed
+                    islandOwner?.pause()
+                }
+                Intent.ACTION_SCREEN_ON -> islandOwner?.resume()
+            }
+        }
+    }
+
+    private fun watchScreen() {
+        val filter = android.content.IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+        }
+        androidx.core.content.ContextCompat.registerReceiver(
+            this, screenReceiver, filter, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
     }
 
     /** Une appli passe au premier plan : on retient laquelle (claviers, volet des notifications et l'île elle-même exceptés). */
@@ -162,6 +187,7 @@ class IslandService : AccessibilityService() {
     override fun onDestroy() {
         scope.cancel()
         systemEvents?.stop()
+        runCatching { unregisterReceiver(screenReceiver) }
         islandView?.let { wm.removeView(it) }
         touchView?.let { wm.removeView(it) }
         probeView?.let { runCatching { wm.removeView(it) } }
@@ -306,23 +332,27 @@ class IslandService : AccessibilityService() {
     }
 
     /**
-     * Touche courte = ouvrir. Appui long (vibration) puis glisser = déplacer l'île.
+     * Touche courte = ouvrir l'appli (gestes iPhone) ou la grande vue.
+     * Appui long (vibration) puis lâcher = grande vue ; appui long puis glisser = déplacer l'île.
      * Glisser vite à gauche / à droite (sans appui long) = passer à l'activité suivante / précédente.
      */
     private inner class PillTouch : View.OnTouchListener {
         private var startX = 0f
         private var startY = 0f
         private var dragging = false
+        private var moved = false
         private var cancelled = false
         private var swiped = false
         private var longPress: Runnable? = null
 
         override fun onTouch(v: View, ev: MotionEvent): Boolean {
+            val slop = ViewConfiguration.get(v.context).scaledTouchSlop
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     startX = ev.rawX
                     startY = ev.rawY
                     dragging = false
+                    moved = false
                     cancelled = false
                     swiped = false
                     longPress = Runnable {
@@ -333,9 +363,11 @@ class IslandService : AccessibilityService() {
                 MotionEvent.ACTION_MOVE -> {
                     val dx = ev.rawX - startX
                     val dy = ev.rawY - startY
-                    if (dragging) dragBy(dx, dy)
-                    else {
-                        if (hypot(dx, dy) > ViewConfiguration.get(v.context).scaledTouchSlop) {
+                    if (dragging) {
+                        if (!moved && hypot(dx, dy) > slop) moved = true
+                        if (moved) dragBy(dx, dy)
+                    } else {
+                        if (hypot(dx, dy) > slop) {
                             cancelled = true
                             longPress?.let(v::removeCallbacks)
                         }
@@ -349,8 +381,12 @@ class IslandService : AccessibilityService() {
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     longPress?.let(v::removeCallbacks)
-                    if (dragging) endDrag()
-                    else if (!cancelled && ev.actionMasked == MotionEvent.ACTION_UP) onPillTap()
+                    val up = ev.actionMasked == MotionEvent.ACTION_UP
+                    when {
+                        dragging && moved -> endDrag()
+                        dragging -> if (up) expandPill()
+                        !cancelled && up -> onPillTap()
+                    }
                     dragging = false
                 }
             }
@@ -358,7 +394,26 @@ class IslandService : AccessibilityService() {
         }
     }
 
+    /** Touche courte : gestes iPhone = ouvrir l'appli de ce qui est affiché ; sinon la grande vue. */
     private fun onPillTap() {
+        if (Prefs.iphoneGestures.value && openFromPill()) return
+        expandPill()
+    }
+
+    /** Ouvre l'appli de ce que montre la pilule. Faux s'il vaut mieux ouvrir la grande vue (appel qui sonne). */
+    private fun openFromPill(): Boolean {
+        MessageRepository.current.value?.let { openMessage(it); return true }
+        val s = currentSlots()
+        s.live?.let { live ->
+            if (live.ringing) return false
+            onLiveTap(live, LiveTap.Open)
+            return true
+        }
+        if (s.showsMedia) MediaRepository.state.value?.packageName?.let { openApp(it); return true }
+        return false
+    }
+
+    private fun expandPill() {
         val s = currentSlots()
         mode.value = when {
             MessageRepository.current.value != null -> IslandMode.Message
@@ -543,7 +598,7 @@ class IslandService : AccessibilityService() {
                 hideSystemBanner(msg.sender, msg.text)
                 hideJob = launch {
                     // Avec des actions rapides, on laisse 3 secondes de plus pour toucher.
-                    delay(msg.showMs + if (msg.quickReply != null || msg.actions.isNotEmpty()) 3000L else 0L)
+                    delay(msg.showMs + if (msg.quickReply != null || msg.actions.isNotEmpty() || msg.otp != null) 3000L else 0L)
                     if (mode.value == IslandMode.Message) mode.value = IslandMode.Collapsed
                     MessageRepository.dismiss(msg.id)
                 }
@@ -580,9 +635,20 @@ class IslandService : AccessibilityService() {
                 sendPending(qr.intent, fill)
             }
             is MessageTap.Action -> sendPending(tap.action.intent)
+            is MessageTap.CopyCode -> copyCode(tap.code)
         }
         MessageRepository.dismiss(msg.id)
         mode.value = IslandMode.Collapsed
+    }
+
+    /** Copie le code de vérification, marqué « sensible » pour qu'Android ne l'affiche pas en clair. */
+    private fun copyCode(code: String) = runCatching {
+        val clip = android.content.ClipData.newPlainText("Code", code)
+        clip.description.extras = android.os.PersistableBundle().apply {
+            putBoolean("android.content.extra.IS_SENSITIVE", true)
+        }
+        getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(clip)
+        vibrate() // Android affiche lui-même « Copié » en bas de l'écran.
     }
 
     /** Lance l'action d'une notification (ouvrir, décrocher…), même depuis l'arrière-plan. */
@@ -687,6 +753,8 @@ class IslandService : AccessibilityService() {
                 LiveRepository.remove(live.key)
                 mode.value = IslandMode.Collapsed
             }
+            LiveTap.Mute -> if (sendPending(live.mute)) CallAudio.flipMute() else CallAudio.toggleMute(this)
+            LiveTap.Speaker -> if (sendPending(live.speaker)) CallAudio.flipSpeaker() else CallAudio.toggleSpeaker(this)
             LiveTap.Decline -> {
                 if (!sendPending(live.decline)) telecom { it.endCall() }
                 mode.value = IslandMode.Collapsed
