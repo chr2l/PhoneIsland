@@ -222,12 +222,18 @@ object LiveReader {
 
             ongoing && isClock(pkg, n) ->
                 if (LiveFeature.Timers.isOn(ctx)) {
-                    val timer = countDown || TIMER_WORDS.containsMatchIn("$title $text")
+                    // Horloge Google / Nothing : le chrono est souvent dans une vue dessinée par l'appli.
+                    val (viewClock, viewTexts) = if (chrono) null to emptyList()
+                        else runCatching { WorkoutParser.viewClock(ctx, n) }.getOrDefault(null to emptyList())
+                    val down = if (chrono) countDown else viewClock?.second ?: false
+                    val timer = down || countDown || TIMER_WORDS.containsMatchIn("$title $text ${viewTexts.joinToString(" ")}")
                     base.copy(
                         kind = if (timer) LiveKind.Timer else LiveKind.Stopwatch,
-                        chronoBase = if (chrono) n.`when` else null,
-                        countDown = countDown,
-                        short = CLOCK_TIME.find("$title $text")?.value.orEmpty(),
+                        title = title.ifEmpty { viewTexts.firstOrNull { WorkoutParser.findTime(it) == null }.orEmpty() },
+                        chronoBase = if (chrono) n.`when` else viewClock?.first,
+                        countDown = down,
+                        short = CLOCK_TIME.find("$title $text")?.value
+                            ?: viewTexts.firstNotNullOfOrNull { WorkoutParser.findTime(it) }.orEmpty(),
                         actions = actions(n),
                     )
                 } else null
