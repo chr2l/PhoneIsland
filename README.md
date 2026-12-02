@@ -60,6 +60,7 @@ app/src/main/java/com/maitre/island/
     ├── IslandUi.kt              pilule + panneaux Média / Message
     ├── LiveUi.kt                pilule et panneaux des activités en direct + alertes
     ├── LiveSettings.kt          section « Activités en direct » de l'écran de configuration
+    ├── Onboarding.kt            guide du premier lancement (autorisations une par une)
     └── MainActivity.kt          écran de configuration
 ```
 
