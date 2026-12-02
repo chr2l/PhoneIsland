@@ -380,6 +380,7 @@ private fun RestrictedHelp() {
 @Composable
 private fun SettingsTab(tick: Int) {
     UpdateSection(tick)
+    BatterySection(tick)
     HistorySection()
     BackupSection()
     RestrictedHelp()
