@@ -35,7 +35,10 @@ data class IslandStyle(
     val openWidthDp: Int = 330,
     /** Hauteur de l'île ouverte : 0 compacte, 1 normale, 2 aérée. */
     val openSpacing: Int = 1,
-    /** Fond selon ce qui est affiché : 0 couleur de l'île, 1 couleur de l'image, 2 aucun fond. */
+    /**
+     * Fond selon ce qui est affiché : 0 couleur de l'île, 1 couleur de l'image, 2 aucun fond.
+     * Anciens réglages par catégorie : servent de valeur par défaut quand une activité n'a pas son propre fond.
+     */
     val bgMusic: Int = 0,
     val bgMessage: Int = 0,
     val bgCall: Int = 0,
@@ -44,7 +47,23 @@ data class IslandStyle(
     val buttonShape: Int = 0,
     /** Barre de progression : 0 curseur, 1 barre fine, 2 barre épaisse. */
     val progressStyle: Int = 0,
-)
+    /** Fond choisi dans la page de chaque activité (clés de BgItem). */
+    val bgItems: Map<String, Int> = emptyMap(),
+) {
+    fun bgFor(item: String, fallback: Int): Int = bgItems[item] ?: fallback
+
+    /** Ce qui se règle dans l'onglet Île (sans les fonds par activité). */
+    fun withoutActivityBackgrounds() = copy(bgMusic = 0, bgMessage = 0, bgCall = 0, bgLive = 0, bgItems = emptyMap())
+}
+
+/** Clés des fonds par activité : la musique, chaque messagerie, chaque activité en direct. */
+object BgItem {
+    const val MUSIC = "music"
+    fun message(sourceId: String) = "msg:$sourceId"
+    fun live(featureKey: String) = "live:$featureKey"
+}
+
+private const val BG_ITEM_PREFIX = "style_bgx_"
 
 const val DEFAULT_PILL_HEIGHT_DP = 30
 
@@ -97,6 +116,8 @@ object Prefs {
         style.value = st
         val e = sp(c).edit()
         STYLE_INTS.forEach { (key, get) -> e.putInt(key, get(st)) }
+        sp(c).all.keys.filter { it.startsWith(BG_ITEM_PREFIX) }.forEach { e.remove(it) }
+        st.bgItems.forEach { (item, mode) -> e.putInt(BG_ITEM_PREFIX + item, mode) }
         e.putBoolean("style_glow", st.glow).remove("style_height").apply()
     }
 
@@ -121,7 +142,17 @@ object Prefs {
         "style_progress" to { it.progressStyle },
     )
 
-    fun resetStyle(c: Context) = setStyle(c, IslandStyle())
+    /** « Revenir à l'apparence par défaut » de l'onglet Île : garde les fonds réglés dans chaque activité. */
+    fun resetStyle(c: Context) {
+        val cur = style.value
+        setStyle(c, IslandStyle(bgMusic = cur.bgMusic, bgMessage = cur.bgMessage, bgCall = cur.bgCall, bgLive = cur.bgLive, bgItems = cur.bgItems))
+    }
+
+    /** Fond d'une seule activité (page ⚙ de l'activité). */
+    fun setItemBg(c: Context, item: String, mode: Int) {
+        val cur = style.value
+        setStyle(c, cur.copy(bgItems = cur.bgItems + (item to mode)))
+    }
 
     fun load(c: Context) {
         val p = sp(c)
@@ -146,6 +177,9 @@ object Prefs {
             bgLive = int("style_bg_live", d.bgLive),
             buttonShape = int("style_buttons", d.buttonShape),
             progressStyle = int("style_progress", d.progressStyle),
+            bgItems = p.all.entries
+                .filter { it.key.startsWith(BG_ITEM_PREFIX) && it.value is Int }
+                .associate { it.key.removePrefix(BG_ITEM_PREFIX) to it.value as Int },
         )
         hideInFullscreen.value = p.getBoolean("hide_fullscreen", true)
         swipeSwitch.value = p.getBoolean("swipe_switch", true)

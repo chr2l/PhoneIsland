@@ -6,7 +6,15 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -30,7 +38,7 @@ private val SettingsMuted = Color(0xFF9A9A9A)
 
 /** Section « Activités en direct » de l'écran de l'appli : un interrupteur par activité. */
 @Composable
-fun LiveSection(tick: Int, onOptions: (LiveFeature) -> Unit) {
+fun LiveSection(tick: Int, onOptions: (OptionsTarget) -> Unit) {
     val ctx = LocalContext.current
     var permTick by remember { mutableIntStateOf(0) }
     val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permTick++ }
@@ -45,8 +53,9 @@ fun LiveSection(tick: Int, onOptions: (LiveFeature) -> Unit) {
                 "Elles utilisent l'accès aux notifications (onglet Accueil). Touche ⚙ pour régler chacune.",
             color = SettingsMuted, fontSize = 14.sp,
         )
+        MusicRow { onOptions(OptionsTarget.Music) }
         LiveFeature.entries.forEach { feature ->
-            FeatureToggle(feature) { onOptions(feature) }
+            FeatureToggle(feature) { onOptions(OptionsTarget.Live(feature)) }
             when {
                 feature == LiveFeature.Bluetooth && !btOk -> PermissionHint(
                     "Android demande l'autorisation « Appareils à proximité » pour lire le nom des écouteurs.",
@@ -72,6 +81,24 @@ private fun FeatureToggle(feature: LiveFeature, onOptions: () -> Unit) {
             feature.set(ctx, it)
         }
         Text(feature.description, color = SettingsMuted, fontSize = 13.sp)
+        Spacer(Modifier.height(4.dp))
+    }
+}
+
+/** La musique est toujours affichée : juste une page ⚙ pour son fond et son aperçu. */
+@Composable
+private fun MusicRow(onOptions: () -> Unit) {
+    Column {
+        androidx.compose.foundation.layout.Row(
+            Modifier.fillMaxWidth().clickable { onOptions() },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Musique", color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+            IconButton(onClick = onOptions) {
+                Icon(Icons.Rounded.Settings, "Options de Musique", tint = SettingsMuted, modifier = Modifier.size(20.dp))
+            }
+        }
+        Text("Le morceau en cours, toujours affiché. Touche ⚙ pour le fond et l'aperçu.", color = SettingsMuted, fontSize = 13.sp)
         Spacer(Modifier.height(4.dp))
     }
 }

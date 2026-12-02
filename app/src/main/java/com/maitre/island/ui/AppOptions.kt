@@ -52,6 +52,7 @@ private val OptMuted = Color(0xFF9A9A9A)
 sealed interface OptionsTarget {
     data class Message(val source: MessageSource, val icon: ImageBitmap?) : OptionsTarget
     data class Live(val feature: LiveFeature) : OptionsTarget
+    data object Music : OptionsTarget
 }
 
 @Composable
@@ -73,18 +74,21 @@ fun OptionsScreen(target: OptionsTarget, onBack: () -> Unit) {
             val title = when (target) {
                 is OptionsTarget.Message -> target.source.label
                 is OptionsTarget.Live -> target.feature.label
+                OptionsTarget.Music -> "Musique"
             }
             Text(title, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
         }
-        TestButton {
+        if (target != OptionsTarget.Music) TestButton {
             when (target) {
                 is OptionsTarget.Message -> IslandDemo.message(ctx, target.source)
                 is OptionsTarget.Live -> IslandDemo.live(ctx, target.feature)
+                OptionsTarget.Music -> Unit
             }
         }
         when (target) {
-            is OptionsTarget.Message -> MessageOptionsContent(target.source)
-            is OptionsTarget.Live -> LiveOptionsContent(target.feature)
+            is OptionsTarget.Message -> MessageOptionsContent(target)
+            is OptionsTarget.Live -> LiveOptionsContent(target)
+            OptionsTarget.Music -> MusicOptionsContent()
         }
     }
 }
@@ -92,7 +96,8 @@ fun OptionsScreen(target: OptionsTarget, onBack: () -> Unit) {
 // ---------- Messageries ----------
 
 @Composable
-private fun MessageOptionsContent(source: MessageSource) {
+private fun MessageOptionsContent(target: OptionsTarget.Message) {
+    val source = target.source
     val ctx = LocalContext.current
     var o by remember(source.id) { mutableStateOf(MessageOptions.load(ctx, source.id)) }
     fun update(n: MessageOptions) {
@@ -100,7 +105,7 @@ private fun MessageOptionsContent(source: MessageSource) {
         MessageOptions.save(ctx, source.id, n)
     }
 
-    Section("Aperçu") { MessagePreview(source.label, o) }
+    ActivityPreviewSection(target, version = o)
 
     if (source.packages.isNotEmpty()) Section("Pop-up d'Android") { PopupButtons(source.packages) }
 
@@ -145,37 +150,11 @@ private fun MessageOptionsContent(source: MessageSource) {
     TextButtonRow("Remettre les réglages par défaut") { update(MessageOptions()) }
 }
 
-/** Petite maquette de l'aperçu, qui suit les réglages choisis. */
-@Composable
-private fun MessagePreview(appLabel: String, o: MessageOptions) {
-    val sender = if (o.content == MessageContent.AppOnly) appLabel else "Léa"
-    val text = if (o.content == MessageContent.All) "Tu viens ce soir ? On se retrouve à 20 h" else "Nouveau message"
-    val photo = o.showPhoto && o.content != MessageContent.AppOnly
-    Row(
-        Modifier.fillMaxWidth().background(Color.Black, RoundedCornerShape(26.dp)).padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(
-            Modifier.size(40.dp).clip(CircleShape).background(if (photo) Color(0xFF5B7BD1) else Color(0xFF2A2A2A)),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            if (photo) Icon(Icons.Rounded.Person, null, tint = Color.White, modifier = Modifier.size(24.dp))
-            else Text(appLabel.take(1), color = Accent, fontWeight = FontWeight.Bold)
-        }
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(sender, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            Text(text, color = Color(0xFFDDDDDD), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Text("${o.seconds} s", color = OptMuted, fontSize = 11.sp)
-    }
-}
-
 // ---------- Activités en direct ----------
 
 @Composable
-private fun LiveOptionsContent(feature: LiveFeature) {
+private fun LiveOptionsContent(target: OptionsTarget.Live) {
+    val feature = target.feature
     val ctx = LocalContext.current
     var tick by remember(feature) { mutableIntStateOf(0) }
     fun changed() { tick++ }
@@ -187,6 +166,8 @@ private fun LiveOptionsContent(feature: LiveFeature) {
     val below = remember(tick) { feature.chargeBelow(ctx) }
 
     Section("À propos") { Text(feature.description, color = OptMuted, fontSize = 14.sp) }
+
+    ActivityPreviewSection(target, version = tick)
 
     val pkgs = remember(feature) { com.maitre.island.live.LiveReader.packagesOf(feature) }
     if (pkgs.isNotEmpty()) Section("Pop-up d'Android") { PopupButtons(pkgs) }
@@ -255,6 +236,20 @@ private fun LiveOptionsContent(feature: LiveFeature) {
         feature.setChargeBelow(ctx, 100)
         changed()
     }
+}
+
+// ---------- Musique ----------
+
+@Composable
+private fun MusicOptionsContent() {
+    Section("À propos") {
+        Text(
+            "Le morceau en cours (Spotify, YouTube Music, Deezer…) : pochette dans la pilule, contrôles quand tu touches l'île.",
+            color = OptMuted, fontSize = 14.sp,
+        )
+    }
+    ActivityPreviewSection(OptionsTarget.Music)
+    Hint("La forme des boutons et de la barre de progression se règle dans l'onglet Île.")
 }
 
 private fun formatSeconds(ms: Int): String =

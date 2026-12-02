@@ -60,7 +60,7 @@ fun AppearanceSection() {
             color = LookMuted, fontSize = 14.sp,
         )
         IslandPreview(style)
-        if (style != IslandStyle()) {
+        if (style.withoutActivityBackgrounds() != IslandStyle()) {
             TextButton(onClick = { Prefs.resetStyle(ctx) }) { Text("Revenir à l'apparence par défaut") }
         }
     }
@@ -95,21 +95,11 @@ fun AppearanceSection() {
 
         StyleSlider("Arrondi des coins", style.roundPct, 20..100, "%") { update(style.copy(roundPct = it)) }
         StyleSlider("Opacité", style.opacityPct, 40..100, "%") { update(style.copy(opacityPct = it)) }
-    }
-
-    Section("Fond selon l'activité") {
         Text(
-            "« Couleur de l'image » reprend la couleur principale de la pochette d'album ou de la photo du contact.",
-            color = LookMuted, fontSize = 13.sp,
+            "Le fond de chaque activité (musique, chaque messagerie, appels, Maps…) se règle dans sa page ⚙, " +
+                "onglets Messages et Activités, avec un aperçu.",
+            color = LookMuted, fontSize = 12.sp,
         )
-        Label("Musique")
-        ChoiceRow(ISLAND_BG_MODES, style.bgMusic) { update(style.copy(bgMusic = it)) }
-        Label("Messages")
-        ChoiceRow(ISLAND_BG_MODES, style.bgMessage) { update(style.copy(bgMessage = it)) }
-        Label("Appels")
-        ChoiceRow(ISLAND_BG_MODES, style.bgCall) { update(style.copy(bgCall = it)) }
-        Label("Autres activités (Maps, Uber, minuteur…)")
-        ChoiceRow(ISLAND_BG_MODES, style.bgLive) { update(style.copy(bgLive = it)) }
     }
 
     Section("Boutons et barre de progression") {
@@ -213,7 +203,7 @@ private fun IslandPreview(style: IslandStyle) {
 }
 
 /** Image de démonstration en dégradé (pochette ou photo), pour tester « Couleur de l'image ». */
-private fun fakeImage(from: Int, to: Int): Bitmap {
+internal fun fakeImage(from: Int, to: Int): Bitmap {
     val bmp = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
     val paint = Paint().apply { shader = LinearGradient(0f, 0f, 96f, 96f, from, to, Shader.TileMode.CLAMP) }
     Canvas(bmp).drawRect(0f, 0f, 96f, 96f, paint)
