@@ -41,7 +41,24 @@ data class LiveActivity(
     val until: Long? = null,
     /** L'île s'ouvre quelques secondes à l'arrivée, comme pour un message. */
     val pop: Boolean = false,
-)
+    /** Dernière mise à jour reçue de l'appli (chaque nouvelle notification recrée l'activité). */
+    val updatedAt: Long = System.currentTimeMillis(),
+    /** Plus de nouvelles depuis un moment (Maps, VTC, téléchargement…) : affichée en grisé. */
+    val stale: Boolean = false,
+) {
+    /** Après ce délai sans mise à jour, l'activité est grisée (null = jamais : chrono, appel…). */
+    val staleAfterMs: Long? get() = when (kind) {
+        LiveKind.Navigation -> 5 * 60_000L
+        LiveKind.Ride, LiveKind.Download, LiveKind.Backup -> 15 * 60_000L
+        else -> null
+    }
+
+    /** Comme sur iPhone, une activité oubliée finit par disparaître (sauf appel, alarme, minuteur, chrono). */
+    val endAfterMs: Long? get() = when (kind) {
+        LiveKind.Call, LiveKind.Alarm, LiveKind.Timer, LiveKind.Stopwatch -> null
+        else -> 8 * 60 * 60_000L
+    }
+}
 
 /** Petites animations passagères (quelques secondes). */
 enum class AlertKind { Charging, Bluetooth, Ringer, BatteryLow, Wifi, Vpn, Hotspot, Flashlight }
@@ -88,6 +105,23 @@ object LiveRepository {
     @Synchronized
     fun expire(now: Long = System.currentTimeMillis()) {
         if (all.values.removeAll { it.until != null && it.until <= now }) pick()
+    }
+
+    /**
+     * Toutes les minutes : grise les activités sans nouvelles depuis un moment,
+     * et retire celles oubliées depuis des heures.
+     */
+    @Synchronized
+    fun tick(now: Long = System.currentTimeMillis()) {
+        var changed = all.values.removeAll { a -> a.endAfterMs?.let { now - a.updatedAt > it } == true }
+        for ((k, a) in all.entries.toList()) {
+            val stale = a.staleAfterMs?.let { now - a.updatedAt > it } == true
+            if (stale != a.stale) {
+                all[k] = a.copy(stale = stale)
+                changed = true
+            }
+        }
+        if (changed) pick()
     }
 
     @Synchronized

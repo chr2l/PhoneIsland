@@ -34,6 +34,8 @@ Android Studio (Ladybug ou plus récent), JDK 17, puis `./gradlew assembleDebug`
 ```
 app/src/main/java/com/maitre/island/
 ├── Prefs.kt                     réglages (retouche de position, messages)
+├── SettingsBackup.kt            sauvegarder / restaurer les réglages dans un fichier
+├── history/NotificationHistory.kt  historique local des notifications (300 dernières)
 ├── update/Updater.kt            bouton « Mettre à jour » (télécharge la dernière release)
 ├── live/
 │   ├── LiveActivity.kt          activités en cours + alertes passagères (LiveRepository)

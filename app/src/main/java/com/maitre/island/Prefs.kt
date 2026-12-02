@@ -109,6 +109,14 @@ object Prefs {
         sp(c).edit().putBoolean("hide_heads_up", on).apply()
     }
 
+    /** Deux activités ou plus : la suivante dans une petite bulle séparée à droite de la pilule. */
+    val bubble = MutableStateFlow(true)
+
+    fun setBubble(c: Context, on: Boolean) {
+        bubble.value = on
+        sp(c).edit().putBoolean("second_bubble", on).apply()
+    }
+
     /** Gestes comme sur iPhone : toucher la pilule ouvre l'appli, appui long ouvre la grande vue. */
     val iphoneGestures = MutableStateFlow(true)
 
@@ -194,6 +202,7 @@ object Prefs {
         hideForeground.value = p.getBoolean("hide_foreground", true)
         hideHeadsUp.value = p.getBoolean("hide_heads_up", true)
         iphoneGestures.value = p.getBoolean("iphone_gestures", true)
+        bubble.value = p.getBoolean("second_bubble", true)
         adjust.value = PillAdjust(p.getInt("pill_x_dp", 0), p.getInt("pill_y_dp", 0), p.getInt("island_size_pct", DEFAULT_SIZE_PCT))
     }
 

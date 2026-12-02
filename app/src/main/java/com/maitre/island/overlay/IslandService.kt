@@ -54,6 +54,7 @@ import com.maitre.island.ui.IslandTheme
 import com.maitre.island.ui.EXPANDED_WINDOW_H_DP
 import com.maitre.island.ui.EXPANDED_WINDOW_W_DP
 import com.maitre.island.ui.PILL_PADDING_DP
+import com.maitre.island.ui.BUBBLE_GAP_DP
 import com.maitre.island.ui.pillSlots
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
@@ -112,6 +113,10 @@ class IslandService : AccessibilityService() {
     /** Hauteur à laisser libre en haut de l'île ouverte pour ne pas cacher le texte sous la caméra. */
     private val cameraClearDp = MutableStateFlow(28f)
 
+    /** Largeur (px) de la zone tactile de la pilule seule ; au-delà, c'est la bulle. */
+    private var pillTouchW = 0f
+    private val bubbleShown = MutableStateFlow(false)
+
     private var dragDx = 0f
     private var dragDy = 0f
 
@@ -136,6 +141,13 @@ class IslandService : AccessibilityService() {
         watchLive()
         watchSlots()
         watchForeground()
+        watchBubble()
+        scope.launch {
+            while (true) {
+                delay(60_000)
+                LiveRepository.tick()
+            }
+        }
         systemEvents = SystemEvents(this).also { it.start() }
         watchScreen()
     }
@@ -235,6 +247,7 @@ class IslandService : AccessibilityService() {
                 val camClear by cameraClearDp.collectAsState()
                 val editing by Prefs.editing.collectAsState()
                 val style by Prefs.style.collectAsState()
+                val bubbleOn by Prefs.bubble.collectAsState()
                 val expanded = m != IslandMode.Collapsed
                 IslandTheme {
                   // La fenêtre est plus grande que l'île : l'île est centrée en haut,
@@ -266,6 +279,7 @@ class IslandService : AccessibilityService() {
                         style = style,
                         slots = slots,
                         showDots = swipeOn,
+                        showBubble = bubbleOn,
                     )
                   }
                 }
@@ -343,6 +357,7 @@ class IslandService : AccessibilityService() {
         private var moved = false
         private var cancelled = false
         private var swiped = false
+        private var inBubble = false
         private var longPress: Runnable? = null
 
         override fun onTouch(v: View, ev: MotionEvent): Boolean {
@@ -355,6 +370,7 @@ class IslandService : AccessibilityService() {
                     moved = false
                     cancelled = false
                     swiped = false
+                    inBubble = bubbleShown.value && ev.x > pillTouchW
                     longPress = Runnable {
                         dragging = true
                         v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
@@ -384,6 +400,8 @@ class IslandService : AccessibilityService() {
                     val up = ev.actionMasked == MotionEvent.ACTION_UP
                     when {
                         dragging && moved -> endDrag()
+                        inBubble && dragging -> if (up) onBubble(expand = true)
+                        inBubble && !cancelled && up -> onBubble(expand = !Prefs.iphoneGestures.value)
                         dragging -> if (up) expandPill()
                         !cancelled && up -> onPillTap()
                     }
@@ -411,6 +429,23 @@ class IslandService : AccessibilityService() {
         }
         if (s.showsMedia) MediaRepository.state.value?.packageName?.let { openApp(it); return true }
         return false
+    }
+
+    /** La petite bulle (activité suivante) : ouvrir son appli, ou la passer dans la pilule et ouvrir sa grande vue. */
+    private fun onBubble(expand: Boolean) {
+        val s = currentSlots()
+        if (s.count < 2) return
+        if (!expand) {
+            val next = s.next
+            when {
+                next != null -> onLiveTap(next, LiveTap.Open)
+                s.nextIsMedia -> MediaRepository.state.value?.packageName?.let(::openApp)
+            }
+            return
+        }
+        slotDir.value = 1
+        selectedSlot.value = s.nextKey
+        expandPill()
     }
 
     private fun expandPill() {
@@ -467,6 +502,18 @@ class IslandService : AccessibilityService() {
         }
     }
 
+    /** La bulle apparaît ou disparaît : on agrandit ou réduit la zone tactile. */
+    private fun watchBubble() {
+        scope.launch {
+            combine(LiveRepository.list, MediaRepository.state, foregroundPkg, Prefs.bubble) { _, _, _, on ->
+                on && currentSlots().count > 1
+            }.distinctUntilChanged().collect {
+                bubbleShown.value = it
+                placeIsland()
+            }
+        }
+    }
+
     /** Une nouvelle activité arrive : on revient à la plus importante (le choix fait en glissant est oublié). */
     private fun watchSlots() {
         scope.launch {
@@ -506,7 +553,10 @@ class IslandService : AccessibilityService() {
         // Zone tactile = la pilule repliée (largeur max), centrée au même endroit.
         val tw = (Prefs.style.value.wideWidthDp * adj.scale + 2 * PILL_PADDING_DP) * d
         val th = (ph * adj.scale + 2 * PILL_PADDING_DP) * d
-        touchParams.width = tw.roundToInt()
+        pillTouchW = tw
+        // Bulle de la deuxième activité : la zone tactile s'allonge vers la droite pour la couvrir.
+        val extra = if (bubbleShown.value) (BUBBLE_GAP_DP + ph) * adj.scale * d else 0f
+        touchParams.width = (tw + extra).roundToInt()
         touchParams.height = th.roundToInt()
         touchParams.x = (spot.centerX - tw / 2f + adj.xDp * d + dragDx).roundToInt()
         touchParams.y = islandParams.y
