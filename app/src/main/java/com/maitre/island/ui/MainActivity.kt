@@ -86,13 +86,19 @@ import com.maitre.island.PillAdjust
 import com.maitre.island.overlay.CameraSpot
 import com.maitre.island.overlay.IslandService
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 
 private val Card = Color(0xFF161616)
 private val Muted = Color(0xFF9A9A9A)
 private val Ok = Color(0xFF5BD178)
 
 /** Les onglets du tableau de bord, dans l'ordre de la barre du bas. */
-private enum class Tab(val label: String, val icon: ImageVector) {
+internal enum class Tab(val label: String, val icon: ImageVector) {
     Home("Accueil", Icons.Rounded.Home),
     Island("Île", Icons.Rounded.Tune),
     Messages("Messages", Icons.AutoMirrored.Rounded.Chat),
@@ -140,6 +146,15 @@ private fun SetupScreen(tick: Int, resumed: Boolean) {
         OnboardingScreen(tick) { guide = false; tabIndex = Tab.Home.ordinal }
         return
     }
+    // Carte vers laquelle défiler (recherche ou pastilles), puis à faire briller un instant.
+    var pendingSection by remember { mutableStateOf<String?>(null) }
+    var highlighted by remember { mutableStateOf<String?>(null) }
+    fun go(dest: SearchDest) {
+        when (dest) {
+            is SearchDest.InTab -> { target = null; tabIndex = dest.tab.ordinal; pendingSection = dest.section }
+            is SearchDest.InPage -> { target = dest.target; pendingSection = dest.section }
+        }
+    }
     BackHandler(enabled = target != null) { target = null }
     BackHandler(enabled = target == null && tab != Tab.Home) { tabIndex = Tab.Home.ordinal }
 
@@ -150,6 +165,22 @@ private fun SetupScreen(tick: Int, resumed: Boolean) {
 
     val scrolls = remember { Tab.entries.map { ScrollState(0) } }
     val detailScroll = remember(target) { ScrollState(0) }
+    val anchors = remember(tabIndex, target) { mutableMapOf<String, Float>() }
+    var viewportTop by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(pendingSection, tabIndex, target) {
+        val section = pendingSection ?: return@LaunchedEffect
+        delay(120) // laisse le nouvel écran se mettre en place
+        val scroll = if (target == null) scrolls[tabIndex] else detailScroll
+        anchors[section]?.let { y -> scroll.animateScrollTo((scroll.value + y - viewportTop - 24f).roundToInt().coerceAtLeast(0)) }
+        highlighted = section
+        pendingSection = null
+    }
+    LaunchedEffect(highlighted) {
+        if (highlighted == null) return@LaunchedEffect
+        delay(1600)
+        highlighted = null
+    }
 
     Column(
         Modifier
@@ -161,19 +192,32 @@ private fun SetupScreen(tick: Int, resumed: Boolean) {
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .onGloballyPositioned { viewportTop = it.positionInRoot().y }
                 .verticalScroll(if (target == null) scrolls[tabIndex] else detailScroll)
                 .padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            CompositionLocalProvider(LocalSectionAnchors provides anchors, LocalHighlightedSection provides highlighted) {
             val shown = target
             if (shown != null) {
                 OptionsScreen(shown, onBack = { target = null })
             } else {
                 Spacer(Modifier.height(16.dp))
                 when (tab) {
-                    Tab.Home -> HomeTab(tick, a11y, notif, onGuide = { guide = true }) { tabIndex = it.ordinal }
+                    Tab.Home -> HomeTab(tick, a11y, notif, onGuide = { guide = true }, go = ::go)
                     Tab.Island -> {
                         TabTitle("L'île", "Position et apparence. Sur cet onglet, l'île a un contour pour bien la voir.")
+                        JumpChips(
+                            listOf(
+                                "Position" to "Placement automatique",
+                                "Plein écran" to "Plein écran",
+                                "Gestes" to "Gestes",
+                                "Plusieurs activités" to "Plusieurs activités en même temps",
+                                "Taille" to "Taille",
+                                "Couleurs" to "Couleurs et forme",
+                                "Boutons" to "Boutons et barre de progression",
+                            ),
+                        ) { pendingSection = it }
                         PositionSection(tick)
                         AppearanceSection()
                     }
@@ -190,6 +234,7 @@ private fun SetupScreen(tick: Int, resumed: Boolean) {
                         SettingsTab(tick) { guide = true }
                     }
                 }
+            }
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -224,12 +269,16 @@ private fun TabTitle(title: String, subtitle: String?) {
 }
 
 @Composable
-private fun HomeTab(tick: Int, a11y: Boolean, notif: Boolean, onGuide: () -> Unit, goTo: (Tab) -> Unit) {
+private fun HomeTab(tick: Int, a11y: Boolean, notif: Boolean, onGuide: () -> Unit, go: (SearchDest) -> Unit) {
+    fun goTo(tab: Tab) = go(SearchDest.InTab(tab, null))
     val ctx = LocalContext.current
     val missing = listOf(a11y, notif).count { !it }
 
     Text("Island", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold)
     Text("Une île animée autour de la caméra, pour la musique, les messages et les activités en cours.", color = Muted)
+
+    // Règle des 3 clics : n'importe quel réglage se trouve d'ici.
+    SettingsSearchBox(go)
 
     // État général, en un coup d'œil.
     Row(
@@ -259,6 +308,8 @@ private fun HomeTab(tick: Int, a11y: Boolean, notif: Boolean, onGuide: () -> Uni
         }
     }
 
+    CrashBanner { goTo(Tab.Settings) }
+
     Step(
         done = a11y,
         title = "Afficher l'île",
@@ -283,6 +334,7 @@ private fun HomeTab(tick: Int, a11y: Boolean, notif: Boolean, onGuide: () -> Uni
         ShortcutRow(Tab.Island, "Position, taille et apparence") { goTo(Tab.Island) }
         ShortcutRow(Tab.Messages, if (messagesOn) "Aperçu activé" else "Aperçu désactivé") { goTo(Tab.Messages) }
         ShortcutRow(Tab.Live, "$liveOn sur ${LiveFeature.entries.size} activées") { goTo(Tab.Live) }
+        ShortcutRow(Tab.Settings, "Mise à jour, historique, sauvegarde") { goTo(Tab.Settings) }
     }
 
     Section("Comment ça marche") {
@@ -344,6 +396,8 @@ private fun SettingsTab(tick: Int, onGuide: () -> Unit) {
         OutlinedButton(onClick = onGuide) { Text("Revoir le guide") }
     }
     UpdateSection(tick)
+    CrashSection()
+    BatterySection(tick)
     HistorySection()
     BackupSection()
     RestrictedHelp()
@@ -559,7 +613,8 @@ private fun SourceToggle(source: MessageSource, icon: ImageBitmap?, installed: B
     val ctx = LocalContext.current
     var checked by remember(source.id) { mutableStateOf(Prefs.sourceEnabled(ctx, source.id)) }
     val label = if (installed) source.label else "${source.label} (pas installée)"
-    ToggleRow(label, icon, checked, enabled = enabled && installed, onOptions = onOptions.takeIf { checked }) {
+    // ⚙ toujours touchable (même appli coupée) : ses réglages restent à 3 appuis de l'accueil.
+    ToggleRow(label, icon, checked, enabled = enabled && installed, optionsEnabled = installed, onOptions = onOptions) {
         checked = it
         Prefs.setSourceEnabled(ctx, source.id, it)
     }
@@ -572,9 +627,10 @@ internal fun ToggleRow(
     checked: Boolean,
     enabled: Boolean,
     onOptions: (() -> Unit)? = null,
+    optionsEnabled: Boolean = enabled,
     onChange: (Boolean) -> Unit,
 ) {
-    val canOpen = onOptions != null && enabled
+    val canOpen = onOptions != null && optionsEnabled
     Row(
         Modifier
             .fillMaxWidth()
@@ -627,10 +683,14 @@ private fun Step(done: Boolean, title: String, body: String, action: String, onC
 
 @Composable
 internal fun Section(title: String, content: @Composable () -> Unit) {
+    val anchors = LocalSectionAnchors.current
+    val lit = LocalHighlightedSection.current == title
+    val bg by animateColorAsState(if (lit) Accent.copy(alpha = 0.28f) else Card, label = "section")
     Column(
         Modifier
             .fillMaxWidth()
-            .background(Card, RoundedCornerShape(20.dp))
+            .then(if (anchors != null) Modifier.onGloballyPositioned { anchors[title] = it.positionInRoot().y } else Modifier)
+            .background(bg, RoundedCornerShape(20.dp))
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

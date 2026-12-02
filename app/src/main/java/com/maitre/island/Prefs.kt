@@ -101,6 +101,14 @@ object Prefs {
         sp(c).edit().putBoolean("hide_foreground", on).apply()
     }
 
+    /** Économie de batterie : les petites animations en boucle de l'île restent immobiles. */
+    val eco = MutableStateFlow(false)
+
+    fun setEco(c: Context, on: Boolean) {
+        eco.value = on
+        sp(c).edit().putBoolean("eco_mode", on).apply()
+    }
+
     /** Quand l'île montre une notification, on range la bannière système qui s'affiche en double (elle reste dans le volet). */
     val hideHeadsUp = MutableStateFlow(true)
 
@@ -201,6 +209,7 @@ object Prefs {
         swipeSwitch.value = p.getBoolean("swipe_switch", true)
         hideForeground.value = p.getBoolean("hide_foreground", true)
         hideHeadsUp.value = p.getBoolean("hide_heads_up", true)
+        eco.value = p.getBoolean("eco_mode", false)
         iphoneGestures.value = p.getBoolean("iphone_gestures", true)
         bubble.value = p.getBoolean("second_bubble", true)
         adjust.value = PillAdjust(p.getInt("pill_x_dp", 0), p.getInt("pill_y_dp", 0), p.getInt("island_size_pct", DEFAULT_SIZE_PCT))
