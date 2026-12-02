@@ -34,6 +34,15 @@
         <package android:name="com.microsoft.office.outlook" />
         <package android:name="com.microsoft.teams" />
         <package android:name="com.Slack" />
+        <package android:name="com.anthropic.claude" />
+        <package android:name="com.openai.chatgpt" />
+        <package android:name="com.google.android.apps.bard" />
+        <package android:name="com.microsoft.copilot" />
+        <package android:name="ai.perplexity.app.android" />
+        <package android:name="ai.mistral.chat" />
+        <package android:name="com.deepseek.chat" />
+        <package android:name="ai.x.grok" />
+        <package android:name="com.facebook.stella" />
         <!-- Nom et icône de l'appli qui joue la musique / l'activité, à côté de la caméra. -->
         <intent>
             <action android:name="android.intent.action.MAIN" />

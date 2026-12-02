@@ -55,6 +55,9 @@ object LiveReader {
         "com.facebook.stella" to LiveFeature.OtherAi, // Meta AI
     )
 
+    /** Paquets exacts connus d'une fonction (pour ouvrir ses réglages de notifications). */
+    fun packagesOf(feature: LiveFeature): List<String> = AI.filterValues { it == feature }.keys.toList()
+
     /** Drives et applis de courses : reconnus à un morceau de leur nom de paquet. */
     private val GROCERY = listOf(
         "leclerc", "carrefour", "auchan", "intermarche", "mousquetaires", "systemeu", "coursesu",

@@ -102,6 +102,8 @@ private fun MessageOptionsContent(source: MessageSource) {
 
     Section("Aperçu") { MessagePreview(source.label, o) }
 
+    if (source.packages.isNotEmpty()) Section("Pop-up d'Android") { PopupButtons(source.packages) }
+
     Section("Ce que l'île affiche") {
         ChoiceRow(MessageContent.entries.map { it.label }, o.content.ordinal) {
             update(o.copy(content = MessageContent.entries[it]))
@@ -185,6 +187,9 @@ private fun LiveOptionsContent(feature: LiveFeature) {
     val below = remember(tick) { feature.chargeBelow(ctx) }
 
     Section("À propos") { Text(feature.description, color = OptMuted, fontSize = 14.sp) }
+
+    val pkgs = remember(feature) { com.maitre.island.live.LiveReader.packagesOf(feature) }
+    if (pkgs.isNotEmpty()) Section("Pop-up d'Android") { PopupButtons(pkgs) }
 
     if (feature.isAlert) {
         Section("Durée d'affichage") {
