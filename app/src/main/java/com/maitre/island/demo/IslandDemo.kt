@@ -165,7 +165,16 @@ object IslandDemo {
             )
             LiveFeature.Workout -> base.copy(
                 kind = LiveKind.Workout, packageName = "com.hevy",
-                title = "Développé couché", text = "Série 3 / 4 · 60 kg × 8", chronoBase = now - 25 * 60_000L,
+                title = "Développé couché", text = "Série 3 / 4 · 8 × 60 kg", chronoBase = now + 20_000L, countDown = true,
+                progress = 0.35f,
+                workout = com.maitre.island.live.WorkoutInfo(
+                    exercise = "Développé couché", setNo = 3, setTotal = 4, exerciseNo = 2, exerciseTotal = 6,
+                    reps = "8", weight = "60 kg", restEnd = now + 20_000L, workoutStart = now - 25 * 60_000L, progress = 0.35f,
+                    minus = com.maitre.island.live.LiveAction("−15 s", null) {},
+                    skip = com.maitre.island.live.LiveAction("Passer", null) {},
+                    plus = com.maitre.island.live.LiveAction("+15 s", null) {},
+                    complete = com.maitre.island.live.LiveAction("Valider", null) {},
+                ),
             )
             LiveFeature.Claude -> assistant(base, "com.anthropic.claude")
             LiveFeature.ChatGpt -> assistant(base, "com.openai.chatgpt")

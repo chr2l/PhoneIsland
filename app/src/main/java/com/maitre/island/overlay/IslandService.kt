@@ -812,7 +812,7 @@ class IslandService : AccessibilityService() {
                 mode.value = IslandMode.Collapsed
             }
             is LiveTap.Action -> {
-                sendPending(tap.action.intent)
+                tap.action.run?.let { r -> runCatching { r() } } ?: sendPending(tap.action.intent)
                 if (live.kind == LiveKind.Alarm) mode.value = IslandMode.Collapsed
             }
         }

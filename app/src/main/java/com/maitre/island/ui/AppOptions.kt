@@ -41,6 +41,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.maitre.island.live.LiveFeature
+import com.maitre.island.live.WorkoutPrefs
+import androidx.compose.runtime.collectAsState
 import com.maitre.island.messages.MESSAGE_DURATIONS
 import com.maitre.island.messages.MessageContent
 import com.maitre.island.messages.MessageOptions
@@ -171,6 +173,8 @@ private fun LiveOptionsContent(target: OptionsTarget.Live) {
     ActivityPreviewSection(target, version = tick)
     SideIndicatorSection(feature.key)
 
+    if (feature == LiveFeature.Workout) WorkoutOptions(tick) { changed() }
+
     val pkgs = remember(feature) { com.maitre.island.live.LiveReader.packagesOf(feature) }
     if (pkgs.isNotEmpty()) Section("Pop-up d'Android") { PopupButtons(pkgs) }
 
@@ -236,7 +240,56 @@ private fun LiveOptionsContent(target: OptionsTarget.Live) {
         feature.setAlertMs(ctx, 3500)
         feature.setShowImage(ctx, true)
         feature.setChargeBelow(ctx, 100)
+        if (feature == LiveFeature.Workout) {
+            WorkoutPrefs.setLeft(ctx, WorkoutPrefs.LEFT_SET)
+            WorkoutPrefs.setNextAfterRest(ctx, true)
+            WorkoutPrefs.setOpenAtRestEnd(ctx, true)
+        }
         changed()
+    }
+}
+
+// ---------- Sport et musculation ----------
+
+/** Hevy, Strong, JEFIT… : ce que montre la pilule, et ce que l'île a lu dans la notification. */
+@Composable
+private fun WorkoutOptions(tick: Int, changed: () -> Unit) {
+    val ctx = LocalContext.current
+    val left = remember(tick) { WorkoutPrefs.left(ctx) }
+    val next = remember(tick) { WorkoutPrefs.nextAfterRest(ctx) }
+    val pop = remember(tick) { WorkoutPrefs.openAtRestEnd(ctx) }
+    Section("Affichage de la séance") {
+        Text("À gauche de la pilule", color = Color.White, fontSize = 14.sp)
+        ChoiceRow(WorkoutPrefs.LEFT_CHOICES, left) { WorkoutPrefs.setLeft(ctx, it); changed() }
+        Hint(
+            when (left) {
+                WorkoutPrefs.LEFT_SESSION -> "Exercice en cours sur le total (ex. 2/6), ou un petit anneau qui se remplit."
+                WorkoutPrefs.LEFT_SET -> "Numéro de la série de l'exercice (ex. 3/4)."
+                WorkoutPrefs.LEFT_DURATION -> "Depuis combien de temps dure la séance."
+                else -> "Juste l'haltère."
+            } + " Si l'appli ne donne pas l'info, l'haltère s'affiche à la place."
+        )
+        Text("À droite : le temps de repos qui reste.", color = Color.White, fontSize = 14.sp)
+        ToggleRow("Repos fini : afficher reps × poids", null, next, enabled = true) {
+            WorkoutPrefs.setNextAfterRest(ctx, it); changed()
+        }
+        Hint("Par exemple « 8 × 60 kg » pour la série suivante. Désactivé : la durée de la séance.")
+        ToggleRow("Repos fini : ouvrir l'île pour valider", null, pop, enabled = true) {
+            WorkoutPrefs.setOpenAtRestEnd(ctx, it); changed()
+        }
+        Hint("L'île s'ouvre quelques secondes avec le gros bouton « Valider la série ». Touche la pilule pour la rouvrir.")
+    }
+    Section("Ce que l'île lit") {
+        val dump by com.maitre.island.live.WorkoutParser.lastDump.collectAsState()
+        Text(
+            dump.ifEmpty { "Rien pour l'instant. Lance une séance dans Hevy (ou Strong, JEFIT…), fais une série, puis reviens ici." },
+            color = if (dump.isEmpty()) OptMuted else Color(0xFFDDDDDD), fontSize = 12.sp,
+        )
+        if (dump.isNotEmpty()) TextButtonRow("Copier (pour me l'envoyer)") {
+            val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+            cm?.setPrimaryClip(android.content.ClipData.newPlainText("Island", dump))
+        }
+        Hint("Le minuteur, la série et le bouton Valider dépendent de ce que l'appli met dans sa notification.")
     }
 }
 

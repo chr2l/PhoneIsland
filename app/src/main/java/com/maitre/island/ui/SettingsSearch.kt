@@ -67,6 +67,10 @@ private fun tab(tab: Tab, section: String?, label: String, keywords: String = ""
 private fun perApp(label: String, keywords: String = "") =
     SearchHit(label, "Messages ou Activités › ⚙ de l'appli", SearchDest.InTab(Tab.Messages, "Aperçu des messages"), keywords)
 
+/** Réglage de la page ⚙ « Sport et musculation ». */
+private fun workout(section: String, label: String, keywords: String) =
+    SearchHit(label, "Activités › Sport et musculation ⚙", SearchDest.InPage(OptionsTarget.Live(LiveFeature.Workout), section), keywords)
+
 /** Tous les réglages fixes de l'appli. Les applis et activités sont ajoutées à part (voir [searchHits]). */
 private val STATIC_HITS = listOf(
     tab(Tab.Home, "Afficher l'île", "Autoriser l'accessibilité", "permission service afficher"),
@@ -111,6 +115,10 @@ private val STATIC_HITS = listOf(
     perApp("Couper les pop-up d'une appli", "banniere popup"),
 
     tab(Tab.Live, "Activités", "Choisir les activités", "appels minuteur maps uber"),
+    workout("Affichage de la séance", "Gauche de la pilule (série, avancée, durée)", "hevy strong jefit muscu sport serie exercice"),
+    workout("Affichage de la séance", "Repos fini : reps × poids", "hevy muscu repetitions kilo charge"),
+    workout("Affichage de la séance", "Repos fini : ouvrir l'île pour valider", "hevy muscu valider serie chrono minuteur"),
+    workout("Ce que l'île lit", "Ce que l'île lit dans la notif de sport", "hevy diagnostic copier notification"),
 
     tab(Tab.Settings, "Mise à jour", "Mettre à jour l'appli", "version installer nouvelle"),
     tab(Tab.Settings, "Batterie", "Économie de batterie", "consommation eco animations"),

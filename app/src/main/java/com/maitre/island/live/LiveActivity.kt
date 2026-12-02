@@ -10,7 +10,8 @@ import kotlinx.coroutines.flow.StateFlow
 enum class LiveKind { Call, Alarm, Navigation, Timer, Workout, Ride, Grocery, Payment, Assistant, Stopwatch, Backup, Download }
 
 /** Un bouton repris de la notification (Répéter, Arrêter, Annuler…). */
-data class LiveAction(val label: String, val intent: PendingIntent)
+/** [run] : bouton d'une vue personnalisée (on « appuie » dessus dans la vue dépliée), sinon on envoie [intent]. */
+data class LiveAction(val label: String, val intent: PendingIntent?, val run: (() -> Unit)? = null)
 
 /** Une activité en cours, affichée dans la pilule tant que la notification existe. */
 data class LiveActivity(
@@ -45,6 +46,8 @@ data class LiveActivity(
     val updatedAt: Long = System.currentTimeMillis(),
     /** Plus de nouvelles depuis un moment (Maps, VTC, téléchargement…) : affichée en grisé. */
     val stale: Boolean = false,
+    /** Séance de sport : exercice, série, repos, reps × poids, bouton Valider (si l'appli les donne). */
+    val workout: WorkoutInfo? = null,
 ) {
     /** Après ce délai sans mise à jour, l'activité est grisée (null = jamais : chrono, appel…). */
     val staleAfterMs: Long? get() = when (kind) {
@@ -123,6 +126,9 @@ object LiveRepository {
         }
         if (changed) pick()
     }
+
+    @Synchronized
+    fun get(key: String): LiveActivity? = all[key]
 
     @Synchronized
     fun remove(key: String) {
