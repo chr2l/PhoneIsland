@@ -100,7 +100,7 @@ object Onboarding {
     fun openAccessibility(c: Context) {
         val me = ComponentName(c, IslandService::class.java).flattenToString()
         val direct = if (Build.VERSION.SDK_INT >= 33)
-            Intent(Settings.ACTION_ACCESSIBILITY_DETAILS_SETTINGS).putExtra(Intent.EXTRA_COMPONENT_NAME, me)
+            Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS").putExtra(Intent.EXTRA_COMPONENT_NAME, me)
         else null
         open(c, *listOfNotNull(direct, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)).toTypedArray())
     }
