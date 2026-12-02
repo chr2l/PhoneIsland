@@ -114,6 +114,8 @@ private val STATIC_HITS = listOf(
     tab(Tab.Settings, "Mise à jour", "Mettre à jour l'appli", "version installer nouvelle"),
     tab(Tab.Settings, "Batterie", "Économie de batterie", "consommation eco animations"),
     tab(Tab.Settings, "Batterie", "Utilisation de la batterie", "consommation android"),
+    tab(Tab.Settings, "Plantages", "Rapports de plantage", "crash bug erreur envoyer journal"),
+    tab(Tab.Settings, "Plantages", "Simuler un plantage", "crash test"),
     tab(Tab.Settings, "Historique des notifications", "Historique des notifications", "anciennes effacees retrouver"),
     tab(Tab.Settings, "Sauvegarder les réglages", "Sauvegarder / restaurer les réglages", "backup fichier export import"),
     tab(Tab.Settings, "Réglage bloqué (« paramètre restreint ») ?", "Paramètre restreint bloqué", "autoriser infos appli"),
