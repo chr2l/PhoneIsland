@@ -444,6 +444,16 @@ private fun PositionSection(tick: Int) {
                 "Un message reçu dans l'appli que tu utilises ne s'affiche pas non plus.",
             color = Muted, fontSize = 13.sp,
         )
+        Spacer(Modifier.height(8.dp))
+        val hideHu by Prefs.hideHeadsUp.collectAsState()
+        ToggleRow("Masquer la notif système quand l'île l'affiche", null, hideHu, enabled = true) {
+            Prefs.setHideHeadsUp(ctx, it)
+        }
+        Text(
+            "La bannière d'Android qui descend en haut de l'écran est rangée tout de suite : " +
+                "elle ne fait plus doublon avec l'île. La notification reste dans le volet.",
+            color = Muted, fontSize = 13.sp,
+        )
     }
 }
 

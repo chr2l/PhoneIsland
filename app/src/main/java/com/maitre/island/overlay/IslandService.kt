@@ -104,6 +104,10 @@ class IslandService : AccessibilityService() {
     private lateinit var touchParams: LayoutParams
     private var hidden = false
 
+    /** Le temps d'un geste qui range la bannière système, l'île laisse passer les touches. */
+    private var passing = false
+    private lateinit var headsUp: HeadsUpHider
+
     /** Hauteur à laisser libre en haut de l'île ouverte pour ne pas cacher le texte sous la caméra. */
     private val cameraClearDp = MutableStateFlow(28f)
 
@@ -118,6 +122,10 @@ class IslandService : AccessibilityService() {
         Prefs.load(this)
         wm = getSystemService(WindowManager::class.java)
         showIsland()
+        headsUp = HeadsUpHider(this, scope) { on ->
+            passing = on
+            applyTouchability()
+        }
         scope.launch { Prefs.adjust.collect { placeIsland() } }
         // La hauteur et la largeur de la pilule changent son centre et sa zone tactile : on la recentre sur la caméra.
         scope.launch { Prefs.style.map { it.pillHeightDp to it.wideWidthDp }.distinctUntilChanged().drop(1).collect { placeIsland() } }
@@ -464,8 +472,8 @@ class IslandService : AccessibilityService() {
 
     private fun applyTouchability() {
         val expanded = mode.value != IslandMode.Collapsed
-        islandParams.flags = islandParams.flags.withFlag(LayoutParams.FLAG_NOT_TOUCHABLE, hidden || !expanded)
-        touchParams.flags = touchParams.flags.withFlag(LayoutParams.FLAG_NOT_TOUCHABLE, hidden || expanded)
+        islandParams.flags = islandParams.flags.withFlag(LayoutParams.FLAG_NOT_TOUCHABLE, hidden || passing || !expanded)
+        touchParams.flags = touchParams.flags.withFlag(LayoutParams.FLAG_NOT_TOUCHABLE, hidden || passing || expanded)
         refreshLayout()
     }
 
@@ -532,6 +540,7 @@ class IslandService : AccessibilityService() {
                 }
                 mode.value = IslandMode.Message
                 if (msg.vibrate) vibrate()
+                hideSystemBanner(msg.sender, msg.text)
                 hideJob = launch {
                     // Avec des actions rapides, on laisse 3 secondes de plus pour toucher.
                     delay(msg.showMs + if (msg.quickReply != null || msg.actions.isNotEmpty()) 3000L else 0L)
@@ -540,6 +549,11 @@ class IslandService : AccessibilityService() {
                 }
             }
         }
+    }
+
+    /** L'île montre une notification : la bannière d'Android ferait doublon, on la range (réglage dans l'onglet Île). */
+    private fun hideSystemBanner(vararg texts: String) {
+        if (Prefs.hideHeadsUp.value && !hidden) headsUp.hide(texts.toList())
     }
 
     private fun openMessage(msg: IncomingMessage) {
@@ -600,10 +614,14 @@ class IslandService : AccessibilityService() {
                     LiveReader.featureOf(live).autoOpen(this@IslandService)
                 val popId = if (live?.pop == true) "${live.key}|${live.title}|${live.text}" else null
                 when {
-                    ringing && autoOpen -> mode.value = IslandMode.Live
+                    ringing && autoOpen -> {
+                        if (!wasRinging) hideSystemBanner(live!!.title, live.text)
+                        mode.value = IslandMode.Live
+                    }
                     popId != null && popId != lastPop && autoOpen && mode.value == IslandMode.Collapsed -> {
                         lastPop = popId
                         mode.value = IslandMode.Live
+                        hideSystemBanner(live!!.title, live.text)
                         popJob?.cancel()
                         popJob = launch {
                             delay(MESSAGE_SHOW_MS)

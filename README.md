@@ -50,6 +50,7 @@ app/src/main/java/com/maitre/island/
 ├── overlay/
 │   ├── IslandService.kt         service d'accessibilité : overlay, placement, glisser
 │   ├── CameraSpot.kt            position de la caméra (DisplayCutout)
+│   ├── HeadsUpHider.kt          range la bannière système en double (geste vers le haut)
 │   └── OverlayLifecycleOwner.kt pour faire tourner Compose hors d'une Activity
 └── ui/
     ├── IslandUi.kt              pilule + panneaux Média / Message
