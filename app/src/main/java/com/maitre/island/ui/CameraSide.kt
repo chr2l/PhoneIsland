@@ -2,11 +2,6 @@ package com.maitre.island.ui
 
 import android.content.Context
 import android.graphics.Bitmap
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -149,14 +144,14 @@ private fun SideContent(info: SideInfo) {
 /** Petites barres de son, plus fines que celles de la pilule. */
 @Composable
 private fun MiniBars(playing: Boolean, color: Color) {
-    val t = rememberInfiniteTransition(label = "sideBars")
+    val t = rememberSlowClock(playing)
     Row(Modifier.height(16.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
-        listOf(380, 520, 300, 460, 340).forEachIndexed { i, ms ->
-            val f by t.animateFloat(0.2f, 1f, infiniteRepeatable(tween(ms), RepeatMode.Reverse), label = "b$i")
+        listOf(760, 1040, 600, 920, 680).forEachIndexed { i, ms ->
+            val f = if (playing && t > 0) 0.2f + 0.8f * wave(t, ms, i * 0.17f) else 0.2f
             Box(
                 Modifier
                     .width(3.dp)
-                    .height((16 * (if (playing) f else 0.2f)).dp)
+                    .height((16 * f).dp)
                     .clip(RoundedCornerShape(1.dp))
                     .background(color)
             )
@@ -167,8 +162,8 @@ private fun MiniBars(playing: Boolean, color: Color) {
 /** Point qui respire doucement (appel en cours, message, activité). */
 @Composable
 private fun PulseDot(color: Color) {
-    val t = rememberInfiniteTransition(label = "sideDot")
-    val a by t.animateFloat(0.35f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "a")
+    val t = rememberSlowClock()
+    val a = if (t > 0) 0.35f + 0.65f * wave(t, 1800) else 1f
     Box(contentAlignment = Alignment.Center) {
         Box(Modifier.size(12.dp).scale(0.6f + a * 0.4f).alpha(1f - a * 0.7f).clip(CircleShape).background(color))
         Box(Modifier.size(7.dp).alpha(0.6f + a * 0.4f).clip(CircleShape).background(color))
