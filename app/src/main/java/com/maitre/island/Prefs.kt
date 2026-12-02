@@ -82,6 +82,14 @@ object Prefs {
         sp(c).edit().putBoolean("hide_foreground", on).apply()
     }
 
+    /** Quand l'île montre une notification, on range la bannière système qui s'affiche en double (elle reste dans le volet). */
+    val hideHeadsUp = MutableStateFlow(true)
+
+    fun setHideHeadsUp(c: Context, on: Boolean) {
+        hideHeadsUp.value = on
+        sp(c).edit().putBoolean("hide_heads_up", on).apply()
+    }
+
     /** Apparence de l'île, observée en direct par l'overlay et l'aperçu. */
     val style = MutableStateFlow(IslandStyle())
 
@@ -142,6 +150,7 @@ object Prefs {
         hideInFullscreen.value = p.getBoolean("hide_fullscreen", true)
         swipeSwitch.value = p.getBoolean("swipe_switch", true)
         hideForeground.value = p.getBoolean("hide_foreground", true)
+        hideHeadsUp.value = p.getBoolean("hide_heads_up", true)
         adjust.value = PillAdjust(p.getInt("pill_x_dp", 0), p.getInt("pill_y_dp", 0), p.getInt("island_size_pct", DEFAULT_SIZE_PCT))
     }
 
