@@ -233,6 +233,7 @@ fun LivePanel(live: LiveActivity, onTap: (LiveTap) -> Unit, onClose: () -> Unit)
                 Spacer(Modifier.width(8.dp))
                 Text(value, color = live.kind.color(), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             }
+            SideIndicator(CameraSidePrefs.keyFor(live), live.packageName, live.kind.sideLabel(), live.kind.color())
             if (!live.ringing) {
                 IconButton(
                     onClick = { if (live.until != null) onTap(LiveTap.Dismiss) else onClose() },

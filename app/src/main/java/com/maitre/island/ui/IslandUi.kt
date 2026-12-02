@@ -212,10 +212,8 @@ fun Island(
         label = "island",
       ) { target ->
       Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        // Île ouverte : on laisse le trou de la caméra au-dessus du contenu, avec une petite info à sa droite.
-        if (target != IslandMode.Collapsed) {
-            CameraSideRow(target, ((cameraClearDp - 12f * scale) / scale).coerceAtLeast(0f), media, message, live)
-        }
+        // Île ouverte : on laisse le trou de la caméra au-dessus du contenu.
+        if (target != IslandMode.Collapsed) Spacer(Modifier.height(((cameraClearDp - 12f * scale) / scale).coerceAtLeast(0f).dp))
         when (target) {
             IslandMode.Collapsed -> CollapsedPill(
                 media = media,
@@ -508,11 +506,7 @@ private fun MediaPanel(
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            // Pas de doublon : si les barres sont déjà à côté de la caméra, on ne les remet pas ici.
-            if (!musicBarsBesideCamera()) {
-                Spacer(Modifier.width(8.dp))
-                Box(Modifier.padding(end = 6.dp)) { Equalizer(media.isPlaying, LocalIslandAccent.current) }
-            }
+            SideIndicator("music", media.packageName, "Musique", LocalIslandAccent.current, music = true, playing = media.isPlaying)
         }
         Spacer(Modifier.height(8.dp))
         Progress(media)
@@ -620,6 +614,7 @@ private fun MessagePanel(
                 )
             }
         }
+        SideIndicator(CameraSidePrefs.keyFor(message), message.packageName, message.appName, LocalIslandAccent.current, icon = message.appIcon)
         IconButton(onClick = onClose, modifier = Modifier.size(32.dp)) {
             Icon(Icons.Rounded.Close, "Fermer", tint = Muted, modifier = Modifier.size(18.dp))
         }

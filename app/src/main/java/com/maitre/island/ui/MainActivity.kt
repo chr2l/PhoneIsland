@@ -170,7 +170,6 @@ private fun SetupScreen(tick: Int, resumed: Boolean) {
                         TabTitle("L'île", "Position et apparence. Sur cet onglet, l'île a un contour pour bien la voir.")
                         PositionSection(tick)
                         AppearanceSection()
-                        CameraSideSection()
                     }
                     Tab.Messages -> {
                         TabTitle("Messages", "Montre dans l'île les messages qui arrivent.")

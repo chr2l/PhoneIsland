@@ -106,6 +106,7 @@ private fun MessageOptionsContent(target: OptionsTarget.Message) {
     }
 
     ActivityPreviewSection(target, version = o)
+    SideIndicatorSection("msg_" + source.id)
 
     if (source.packages.isNotEmpty()) Section("Pop-up d'Android") { PopupButtons(source.packages) }
 
@@ -168,6 +169,7 @@ private fun LiveOptionsContent(target: OptionsTarget.Live) {
     Section("À propos") { Text(feature.description, color = OptMuted, fontSize = 14.sp) }
 
     ActivityPreviewSection(target, version = tick)
+    SideIndicatorSection(feature.key)
 
     val pkgs = remember(feature) { com.maitre.island.live.LiveReader.packagesOf(feature) }
     if (pkgs.isNotEmpty()) Section("Pop-up d'Android") { PopupButtons(pkgs) }
@@ -249,6 +251,7 @@ private fun MusicOptionsContent() {
         )
     }
     ActivityPreviewSection(OptionsTarget.Music)
+    SideIndicatorSection("music")
     Hint("La forme des boutons et de la barre de progression se règle dans l'onglet Île.")
 }
 
