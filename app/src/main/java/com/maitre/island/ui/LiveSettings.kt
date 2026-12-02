@@ -76,7 +76,8 @@ private fun FeatureToggle(feature: LiveFeature, onOptions: () -> Unit) {
     val ctx = LocalContext.current
     var on by remember(feature) { mutableStateOf(feature.isOn(ctx)) }
     Column {
-        ToggleRow(feature.label, null, on, enabled = true, onOptions = onOptions.takeIf { on && feature.hasOptions }) {
+        // ⚙ visible même activité coupée : ses réglages restent à 3 appuis de l'accueil.
+        ToggleRow(feature.label, null, on, enabled = true, onOptions = onOptions.takeIf { feature.hasOptions }) {
             on = it
             feature.set(ctx, it)
         }
