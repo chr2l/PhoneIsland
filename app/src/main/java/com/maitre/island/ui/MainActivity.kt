@@ -333,6 +333,7 @@ private fun RestrictedHelp() {
 private fun SettingsTab(tick: Int) {
     UpdateSection(tick)
     CrashSection()
+    BatterySection(tick)
     HistorySection()
     BackupSection()
     RestrictedHelp()

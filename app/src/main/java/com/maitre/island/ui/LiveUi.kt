@@ -3,10 +3,6 @@ package com.maitre.island.ui
 import android.graphics.Bitmap
 import android.media.AudioManager
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -55,7 +51,6 @@ import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.ShoppingCart
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Vibration
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -131,14 +126,14 @@ private fun LiveActivity.spinning(value: String) =
     ((kind == LiveKind.Download || kind == LiveKind.Backup) && (progress == null || progress < 0f || value.isEmpty())) ||
         (kind == LiveKind.Assistant && until == null && value.isEmpty())
 
-/** Heure actuelle, rafraîchie deux fois par seconde (pour les chronos). */
+/** Heure actuelle, rafraîchie une fois par seconde, pile au changement de seconde (pour les chronos). */
 @Composable
 private fun rememberNow(): Long {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
             now = System.currentTimeMillis()
-            delay(500)
+            delay(1000 - now % 1000 + 5)
         }
     }
     return now
@@ -169,8 +164,9 @@ private fun liveValue(live: LiveActivity): String {
 @Composable
 fun LivePillContent(live: LiveActivity, scale: Float) {
     val color = live.kind.color()
-    val pulse = rememberInfiniteTransition(label = "pulse")
-    val s by pulse.animateFloat(1f, if (live.ringing) 1.25f else 1f, infiniteRepeatable(tween(500), RepeatMode.Reverse), label = "s")
+    // Ne bat que pendant une sonnerie : sinon l'icône reste immobile et l'écran n'est pas redessiné pour rien.
+    val t = rememberSlowClock(live.ringing)
+    val s = if (live.ringing && t > 0) 1f + 0.25f * wave(t, 1000) else 1f
     val iconSize = (20 * scale).dp
     if (live.kind == LiveKind.Navigation && live.image != null) {
         LiveImage(live.image, iconSize, RoundedCornerShape(4.dp))
@@ -179,7 +175,7 @@ fun LivePillContent(live: LiveActivity, scale: Float) {
     }
     val value = liveValue(live)
     if (live.spinning(value)) {
-        CircularProgressIndicator(Modifier.size(iconSize), color = color, strokeWidth = 2.dp)
+        SlowSpinner(iconSize, color)
     } else {
         Text(
             value.ifEmpty { if (live.ringing) "…" else "" },

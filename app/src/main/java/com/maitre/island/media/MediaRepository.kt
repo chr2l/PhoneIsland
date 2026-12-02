@@ -60,19 +60,31 @@ object MediaRepository {
             return
         }
         val pb = c.playbackState
-        _state.value = MediaState(
+        val title = meta.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty()
+        val artist = meta.getString(MediaMetadata.METADATA_KEY_ARTIST)
+            ?: meta.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST).orEmpty()
+        val newArt = meta.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+            ?: meta.getBitmap(MediaMetadata.METADATA_KEY_ART)
+        // Même morceau, même pochette : on garde l'ancienne image. Sinon chaque pause / avance
+        // recalculerait sa couleur dominante et redessinerait la pochette pour rien.
+        val old = _state.value
+        val art = if (old != null && newArt != null && old.art != null && old.packageName == c.packageName &&
+            old.title == title && old.artist == artist &&
+            old.art.width == newArt.width && old.art.height == newArt.height
+        ) old.art else newArt
+        val next = MediaState(
             packageName = c.packageName,
-            title = meta.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty(),
-            artist = meta.getString(MediaMetadata.METADATA_KEY_ARTIST)
-                ?: meta.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST).orEmpty(),
-            art = meta.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
-                ?: meta.getBitmap(MediaMetadata.METADATA_KEY_ART),
+            title = title,
+            artist = artist,
+            art = art,
             isPlaying = pb?.state == PlaybackState.STATE_PLAYING,
             positionMs = pb?.position ?: 0,
             positionUpdatedAt = pb?.lastPositionUpdateTime ?: SystemClock.elapsedRealtime(),
             speed = pb?.playbackSpeed ?: 1f,
             durationMs = meta.getLong(MediaMetadata.METADATA_KEY_DURATION),
         )
+        // Rien n'a changé (l'appli renvoie souvent le même état) : l'île n'est pas redessinée.
+        if (next != old) _state.value = next
     }
 
     fun playPause() {
