@@ -165,6 +165,21 @@ object WorkoutParser {
         return info
     }
 
+    /**
+     * Chrono d'une notification dessinée par l'appli (Horloge Google / Nothing, Hevy…) :
+     * Android ne le signale pas dans les données classiques, il faut déplier la vue.
+     * Renvoie (heure murale de fin ou de début, compte à rebours ?) et les textes trouvés.
+     */
+    fun viewClock(ctx: Context, n: Notification): Pair<Pair<Long, Boolean>?, List<String>> {
+        val scan = Scan()
+        @Suppress("DEPRECATION")
+        listOf(n.contentView, n.bigContentView).forEach { rv -> inflate(ctx, rv)?.let { walk(it, scan) } }
+        return scan.clocks.firstOrNull()?.let { it.wall to it.down } to scan.texts
+    }
+
+    /** Un « 4:59 » ou « 1:02:03 » trouvé dans un texte. */
+    fun findTime(s: String): String? = TIME.find(s)?.value
+
     /** Un nom d'exercice : des lettres, pas trop long, pas un chrono ni un mot générique. */
     private fun isName(s: String, appLabel: String): Boolean {
         if (s.length !in 3..48 || !s.any { it.isLetter() }) return false
