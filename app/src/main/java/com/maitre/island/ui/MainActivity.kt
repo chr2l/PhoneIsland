@@ -454,6 +454,13 @@ private fun PositionSection(tick: Int) {
                 "elle ne fait plus doublon avec l'île. La notification reste dans le volet.",
             color = Muted, fontSize = 13.sp,
         )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "Pour ne plus jamais voir la bannière d'une appli, coupe ses pop-up dans Android " +
+                "(aussi possible depuis la page de chaque appli dans l'onglet Messages ou Activités).",
+            color = Muted, fontSize = 13.sp,
+        )
+        PopupButtons(emptyList())
     }
 }
 
