@@ -32,6 +32,9 @@ data class LiveActivity(
     val ringing: Boolean = false,
     val answer: PendingIntent? = null,
     val decline: PendingIntent? = null,
+    /** Boutons Muet / Haut-parleur de la notification d'appel, s'il y en a (sinon l'île règle le son elle-même). */
+    val mute: PendingIntent? = null,
+    val speaker: PendingIntent? = null,
     val actions: List<LiveAction> = emptyList(),
     val open: PendingIntent? = null,
     /** Activité passagère (réponse d'IA prête, commande drive prête…) : disparaît à cette heure, ou quand on la ferme. */
@@ -41,7 +44,7 @@ data class LiveActivity(
 )
 
 /** Petites animations passagères (quelques secondes). */
-enum class AlertKind { Charging, Bluetooth, Ringer }
+enum class AlertKind { Charging, Bluetooth, Ringer, BatteryLow, Wifi, Vpn, Hotspot, Flashlight }
 
 data class IslandAlert(
     val id: Long,
@@ -54,6 +57,8 @@ data class IslandAlert(
     val ringerMode: Int = 2,
     /** Identifiant de l'appareil Bluetooth, pour mettre à jour sa batterie. */
     val device: String? = null,
+    /** Wi-Fi / VPN / partage / lampe : allumé (vrai) ou coupé (faux). */
+    val on: Boolean = true,
 )
 
 /** Activités en cours + alerte passagère, alimentées par les notifications et le système. */
@@ -95,6 +100,17 @@ object LiveRepository {
         if (all.keys.removeAll(test)) pick()
     }
 
+    /** Retire les activités qui répondent au test ; renvoie leurs clés. */
+    @Synchronized
+    fun removeIf(test: (LiveActivity) -> Boolean): List<String> {
+        val keys = all.values.filter(test).map { it.key }
+        if (keys.isNotEmpty()) {
+            keys.forEach { all.remove(it) }
+            pick()
+        }
+        return keys
+    }
+
     @Synchronized
     fun clear() {
         all.clear()
@@ -127,6 +143,8 @@ sealed interface LiveTap {
     data object Open : LiveTap
     data object Answer : LiveTap
     data object Decline : LiveTap
+    data object Mute : LiveTap
+    data object Speaker : LiveTap
     /** Fermer pour de bon une activité passagère (IA, drive). */
     data object Dismiss : LiveTap
     data class Action(val action: LiveAction) : LiveTap

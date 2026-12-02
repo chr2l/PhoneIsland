@@ -32,6 +32,8 @@ class SystemEvents(private val ctx: Context) {
                     AudioManager.RINGER_MODE_CHANGED_ACTION -> if (!isInitialStickyBroadcast) onRinger(intent)
                     BluetoothDevice.ACTION_ACL_CONNECTED -> onBluetooth(intent)
                     ACTION_BT_BATTERY -> onBluetoothBattery(intent)
+                    Intent.ACTION_BATTERY_CHANGED -> onBattery(intent, isInitialStickyBroadcast)
+                    ACTION_HOTSPOT -> onHotspot(intent)
                 }
             }
         }
@@ -44,15 +46,161 @@ class SystemEvents(private val ctx: Context) {
             addAction(AudioManager.RINGER_MODE_CHANGED_ACTION)
             addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
             addAction(ACTION_BT_BATTERY)
+            addAction(Intent.ACTION_BATTERY_CHANGED)
+            addAction(ACTION_HOTSPOT)
         }
         // Exporté : la batterie des écouteurs est envoyée par l'appli Bluetooth du système.
         ContextCompat.registerReceiver(ctx, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
         registered = true
+        startedAt = System.currentTimeMillis()
+        watchCallMode()
+        watchNetwork()
+        watchTorch()
+    }
+
+    /** Au démarrage, Android redonne l'état actuel (Wi-Fi déjà connecté, lampe éteinte…) : on ne l'annonce pas. */
+    private var startedAt = 0L
+    private fun warmingUp() = System.currentTimeMillis() - startedAt < 3000
+
+    // ---------- Batterie faible ----------
+
+    private var lastBattery = -1
+
+    private fun onBattery(intent: Intent, initial: Boolean) {
+        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+        if (level < 0) return
+        val pct = level * 100 / scale
+        val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+        val was = lastBattery
+        lastBattery = pct
+        if (initial || was < 0 || plugged || !LiveFeature.BatteryLow.isOn(ctx)) return
+        val crossed = LOW_LEVELS.firstOrNull { pct <= it && was > it } ?: return
+        val text = if (crossed <= 10) "Branche vite le téléphone" else "Pense à le recharger"
+        LiveRepository.showAlert(IslandAlert(0, AlertKind.BatteryLow, "Batterie faible", text, level = pct))
+    }
+
+    // ---------- Wi-Fi et VPN ----------
+
+    private val callbacks = mutableListOf<android.net.ConnectivityManager.NetworkCallback>()
+
+    private fun watchNetwork() {
+        val cm = ctx.getSystemService(android.net.ConnectivityManager::class.java) ?: return
+        fun watch(kind: AlertKind, request: android.net.NetworkRequest) {
+            val networks = mutableSetOf<android.net.Network>()
+            val cb = object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: android.net.Network) {
+                    val first = networks.isEmpty()
+                    networks += network
+                    if (first) handler.post { onNetwork(kind, true) }
+                }
+
+                override fun onLost(network: android.net.Network) {
+                    networks -= network
+                    if (networks.isEmpty()) handler.post { onNetwork(kind, false) }
+                }
+            }
+            runCatching { cm.registerNetworkCallback(request, cb) }.onSuccess { callbacks += cb }
+        }
+        val T = android.net.NetworkCapabilities.TRANSPORT_WIFI
+        watch(AlertKind.Wifi, android.net.NetworkRequest.Builder().addTransportType(T).build())
+        watch(
+            AlertKind.Vpn,
+            android.net.NetworkRequest.Builder()
+                .addTransportType(android.net.NetworkCapabilities.TRANSPORT_VPN)
+                .removeCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                .build(),
+        )
+    }
+
+    private fun onNetwork(kind: AlertKind, on: Boolean) {
+        if (warmingUp() || !LiveFeature.Network.isOn(ctx)) return
+        val (title, text) = when (kind) {
+            AlertKind.Vpn -> "VPN" to if (on) "Activé" else "Désactivé"
+            else -> "Wi-Fi" to if (on) "Connecté" else "Déconnecté"
+        }
+        LiveRepository.showAlert(IslandAlert(0, kind, title, text, on = on))
+    }
+
+    // ---------- Partage de connexion ----------
+
+    private var hotspotOn: Boolean? = null
+
+    private fun onHotspot(intent: Intent) {
+        val on = when (intent.getIntExtra("wifi_state", -1)) {
+            13 -> true // activé
+            11 -> false // désactivé
+            else -> return
+        }
+        val was = hotspotOn
+        hotspotOn = on
+        if (was == null && warmingUp() || was == on || !LiveFeature.Network.isOn(ctx)) return
+        LiveRepository.showAlert(
+            IslandAlert(0, AlertKind.Hotspot, "Partage de connexion", if (on) "Activé" else "Désactivé", on = on)
+        )
+    }
+
+    // ---------- Lampe torche ----------
+
+    private var torch: android.hardware.camera2.CameraManager.TorchCallback? = null
+    private val torchState = HashMap<String, Boolean>()
+
+    private fun watchTorch() {
+        val cam = ctx.getSystemService(android.hardware.camera2.CameraManager::class.java) ?: return
+        val cb = object : android.hardware.camera2.CameraManager.TorchCallback() {
+            override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
+                val was = torchState.put(cameraId, enabled)
+                // Premier appel = état actuel au démarrage : rien à annoncer.
+                if (was == null || was == enabled || !LiveFeature.Flashlight.isOn(ctx)) return
+                LiveRepository.showAlert(
+                    IslandAlert(0, AlertKind.Flashlight, "Lampe torche", if (enabled) "Allumée" else "Éteinte", on = enabled)
+                )
+            }
+        }
+        runCatching { cam.registerTorchCallback(cb, handler) }.onSuccess { torch = cb }
+    }
+
+    // ---------- Fin d'appel instantanée ----------
+
+    private var modeListener: AudioManager.OnModeChangedListener? = null
+    private var lastMode = AudioManager.MODE_NORMAL
+
+    /**
+     * Le mode du son change à chaque appel (sonnerie, appel téléphonique, appel internet).
+     * Quand il revient à « normal », l'appel est fini : l'île le retire tout de suite.
+     * Aucune permission n'est nécessaire (Android 12 et plus).
+     */
+    private fun watchCallMode() {
+        if (Build.VERSION.SDK_INT < 31) return
+        val am = ctx.getSystemService(AudioManager::class.java) ?: return
+        lastMode = am.mode
+        val l = AudioManager.OnModeChangedListener { mode ->
+            val was = lastMode
+            lastMode = mode
+            when {
+                mode == AudioManager.MODE_NORMAL && was != AudioManager.MODE_NORMAL -> {
+                    LiveReader.onCallEnded()
+                    CallAudio.reset(ctx)
+                }
+                mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION -> CallAudio.refresh(ctx)
+            }
+        }
+        runCatching { am.addOnModeChangedListener(ContextCompat.getMainExecutor(ctx), l) }.onSuccess { modeListener = l }
     }
 
     fun stop() {
         if (!registered) return
         runCatching { ctx.unregisterReceiver(receiver) }
+        if (Build.VERSION.SDK_INT >= 31) modeListener?.let { l ->
+            runCatching { ctx.getSystemService(AudioManager::class.java).removeOnModeChangedListener(l) }
+        }
+        modeListener = null
+        ctx.getSystemService(android.net.ConnectivityManager::class.java)?.let { cm ->
+            callbacks.forEach { runCatching { cm.unregisterNetworkCallback(it) } }
+        }
+        callbacks.clear()
+        torch?.let { cb -> runCatching { ctx.getSystemService(android.hardware.camera2.CameraManager::class.java).unregisterTorchCallback(cb) } }
+        torch = null
         handler.removeCallbacksAndMessages(null)
         registered = false
     }
@@ -130,6 +278,8 @@ class SystemEvents(private val ctx: Context) {
     private companion object {
         const val ACTION_BT_BATTERY = "android.bluetooth.device.action.BATTERY_LEVEL_CHANGED"
         const val EXTRA_BT_BATTERY = "android.bluetooth.device.extra.BATTERY_LEVEL"
+        const val ACTION_HOTSPOT = "android.net.wifi.WIFI_AP_STATE_CHANGED"
+        val LOW_LEVELS = listOf(10, 20)
 
         fun formatDuration(min: Int) = if (min >= 60) "${min / 60} h ${"%02d".format(min % 60)}" else "$min min"
     }

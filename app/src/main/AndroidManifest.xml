@@ -10,6 +10,11 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- Décrocher / raccrocher depuis l'île si l'appli Téléphone ne fournit pas ses boutons -->
     <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
+    <!-- Boutons Muet / Haut-parleur pendant un appel (accordée sans demande) -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- Alertes Wi-Fi, VPN et partage de connexion (lecture seule, accordées sans demande) -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
 
     <!-- Pour savoir quelles messageries sont installées (nom + icône) -->
     <queries>

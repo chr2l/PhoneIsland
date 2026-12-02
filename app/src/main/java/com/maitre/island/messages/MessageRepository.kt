@@ -31,6 +31,8 @@ data class IncomingMessage(
     val quickReply: QuickReply? = null,
     /** Autres boutons de la notification : J'aime, Archiver, Marquer comme lu… */
     val actions: List<MessageAction> = emptyList(),
+    /** Code de vérification trouvé dans le message (SMS de la banque…), copié en un tap. */
+    val otp: String? = null,
 )
 
 /** Bouton repris de la notification d'un message. */
@@ -43,6 +45,7 @@ class QuickReply(val intent: PendingIntent, val inputs: Array<RemoteInput>, val 
 sealed interface MessageTap {
     data class Reply(val text: String) : MessageTap
     data class Action(val action: MessageAction) : MessageTap
+    data class CopyCode(val code: String) : MessageTap
 }
 
 /** Dernier message reçu, alimenté par MediaListenerService, lu par l'île. */

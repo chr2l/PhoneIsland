@@ -10,6 +10,9 @@ enum class LiveFeature(val key: String, val label: String, val description: Stri
     Charging("live_charging", "Charge", "Animation et pourcentage quand tu branches le téléphone."),
     Bluetooth("live_bluetooth", "Écouteurs Bluetooth", "Nom et batterie des écouteurs à la connexion."),
     Ringer("live_ringer", "Mode silencieux", "Petite animation quand tu passes en silencieux, vibreur ou sonnerie."),
+    BatteryLow("live_battery_low", "Batterie faible", "Alerte à 20 % puis à 10 % quand le téléphone n'est pas en charge."),
+    Network("live_network", "Wi-Fi, VPN et partage de connexion", "Petite animation quand le Wi-Fi se connecte ou se coupe, quand un VPN s'active ou quand le partage de connexion s'allume."),
+    Flashlight("live_flashlight", "Lampe torche", "Petite animation quand tu allumes ou éteins la lampe torche."),
     Navigation("live_navigation", "Navigation", "Maps, Waze, Roole, Coyote, Citymapper, Mappy… : prochaine direction, distance et heure d'arrivée."),
     Rides("live_rides", "Livraisons et VTC", "Uber, Uber Eats, Deliveroo, Bolt… : le temps d'arrivée en direct."),
     Workout("live_workout", "Sport et musculation", "Hevy, Strong, JEFIT, Strava, adidas Running… : séance en cours : exercice, durée et minuteur de repos, avec les boutons de l'appli."),
@@ -34,7 +37,7 @@ enum class LiveFeature(val key: String, val label: String, val description: Stri
     // ---------- Options de l'écran de détail ----------
 
     /** Animation passagère (quelques secondes) plutôt qu'activité qui reste dans la pilule. */
-    val isAlert: Boolean get() = this == Charging || this == Bluetooth || this == Ringer
+    val isAlert: Boolean get() = this in setOf(Charging, Bluetooth, Ringer, BatteryLow, Network, Flashlight)
 
     /** Activité qui peut « sonner » et ouvrir l'île toute seule. */
     val canRing: Boolean get() = this == Calls || this == Alarms
@@ -88,6 +91,9 @@ enum class LiveFeature(val key: String, val label: String, val description: Stri
             AlertKind.Charging -> Charging
             AlertKind.Bluetooth -> Bluetooth
             AlertKind.Ringer -> Ringer
+            AlertKind.BatteryLow -> BatteryLow
+            AlertKind.Wifi, AlertKind.Vpn, AlertKind.Hotspot -> Network
+            AlertKind.Flashlight -> Flashlight
         }
     }
 }

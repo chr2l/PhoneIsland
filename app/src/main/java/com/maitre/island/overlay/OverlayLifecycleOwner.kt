@@ -31,6 +31,18 @@ class OverlayLifecycleOwner : LifecycleOwner, SavedStateRegistryOwner, ViewModel
         registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
     }
 
+    /**
+     * Écran éteint : on passe en « arrêté ». Compose met alors en pause son horloge d'images,
+     * donc toutes les animations en boucle (barres de musique, pulsation…) s'arrêtent.
+     */
+    fun pause() {
+        if (registry.currentState.isAtLeast(Lifecycle.State.STARTED)) registry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+    }
+
+    fun resume() {
+        if (registry.currentState == Lifecycle.State.CREATED) registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+    }
+
     fun destroy() {
         registry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         viewModelStore.clear()

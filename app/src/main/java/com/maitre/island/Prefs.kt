@@ -109,6 +109,14 @@ object Prefs {
         sp(c).edit().putBoolean("hide_heads_up", on).apply()
     }
 
+    /** Gestes comme sur iPhone : toucher la pilule ouvre l'appli, appui long ouvre la grande vue. */
+    val iphoneGestures = MutableStateFlow(true)
+
+    fun setIphoneGestures(c: Context, on: Boolean) {
+        iphoneGestures.value = on
+        sp(c).edit().putBoolean("iphone_gestures", on).apply()
+    }
+
     /** Apparence de l'île, observée en direct par l'overlay et l'aperçu. */
     val style = MutableStateFlow(IslandStyle())
 
@@ -185,6 +193,7 @@ object Prefs {
         swipeSwitch.value = p.getBoolean("swipe_switch", true)
         hideForeground.value = p.getBoolean("hide_foreground", true)
         hideHeadsUp.value = p.getBoolean("hide_heads_up", true)
+        iphoneGestures.value = p.getBoolean("iphone_gestures", true)
         adjust.value = PillAdjust(p.getInt("pill_x_dp", 0), p.getInt("pill_y_dp", 0), p.getInt("island_size_pct", DEFAULT_SIZE_PCT))
     }
 

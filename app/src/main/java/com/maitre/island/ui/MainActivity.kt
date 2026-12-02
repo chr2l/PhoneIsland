@@ -417,6 +417,19 @@ private fun PositionSection(tick: Int) {
         }
     }
 
+    Section("Gestes") {
+        val iphone by Prefs.iphoneGestures.collectAsState()
+        ToggleRow("Gestes comme sur iPhone", null, iphone, enabled = true) {
+            Prefs.setIphoneGestures(ctx, it)
+        }
+        Text(
+            if (iphone) "Toucher la pilule ouvre l'appli (Maps, Spotify…). Appui long : la grande vue avec les boutons. " +
+                "Appui long puis glisser : déplacer l'île."
+            else "Toucher la pilule ouvre la grande vue. Appui long puis glisser : déplacer l'île.",
+            color = Muted, fontSize = 13.sp,
+        )
+    }
+
     Section("Plusieurs activités en même temps") {
         val swipe by Prefs.swipeSwitch.collectAsState()
         ToggleRow("Glisser sur la pilule pour passer d'une activité à l'autre", null, swipe, enabled = true) {

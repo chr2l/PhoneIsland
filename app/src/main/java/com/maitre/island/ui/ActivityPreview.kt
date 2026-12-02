@@ -39,7 +39,8 @@ private fun bgKey(target: OptionsTarget): Pair<String, (com.maitre.island.Island
     is OptionsTarget.Live -> BgItem.live(target.feature.key) to {
         when (target.feature) {
             LiveFeature.Calls -> it.bgCall
-            LiveFeature.Charging, LiveFeature.Bluetooth, LiveFeature.Ringer -> 0
+            LiveFeature.Charging, LiveFeature.Bluetooth, LiveFeature.Ringer,
+            LiveFeature.BatteryLow, LiveFeature.Network, LiveFeature.Flashlight -> 0
             else -> it.bgLive
         }
     }

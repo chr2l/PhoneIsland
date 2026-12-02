@@ -1,5 +1,7 @@
 package com.maitre.island.live
 
+import com.maitre.island.demo.IslandDemo
+
 import android.app.Notification
 import android.app.PendingIntent
 import android.app.Person
@@ -103,13 +105,53 @@ object LiveReader {
     private val DISTANCE = Regex("""\d+(?:[.,]\d+)?\s?(?:km|m|mi|ft)\b""", RegexOption.IGNORE_CASE)
     private val MINUTES = Regex("""\d+\s?(?:min|mn)\b|\d{1,2}[:h]\d{2}""", RegexOption.IGNORE_CASE)
     private val CLOCK_TIME = Regex("""\d{1,2}:\d{2}(?::\d{2})?""")
+    private val MUTE = Regex("muet|couper le micro|micro|mute", RegexOption.IGNORE_CASE)
+    private val SPEAKER = Regex("haut-parleur|haut parleur|speaker", RegexOption.IGNORE_CASE)
+    private val CALL_WORDS = Regex("appel|\\bcall|visio", RegexOption.IGNORE_CASE)
+    private const val ENDED_IGNORE_MS = 5000L
+
+    /** Applis d'appels par Internet. */
+    private val VOIP = setOf(
+        "com.whatsapp", "com.whatsapp.w4b", "org.telegram.messenger", "org.telegram.plus",
+        "org.thoughtcrime.securesms", "com.facebook.orca", "com.discord", "com.microsoft.teams",
+        "com.google.android.apps.tachyon", "com.skype.raider", "com.viber.voip", "us.zoom.videomeetings",
+        "com.instagram.android", "com.snapchat.android", "com.google.android.apps.meetings",
+    )
+
+    private fun inCommunication(ctx: Context) =
+        runCatching { ctx.getSystemService(android.media.AudioManager::class.java).mode }.getOrNull() ==
+            android.media.AudioManager.MODE_IN_COMMUNICATION
+
     private val TIMER_WORDS = Regex("minuteur|timer|restant|remaining", RegexOption.IGNORE_CASE)
 
     /** Début d'un appel en cours quand l'appli ne donne pas de chrono. */
     private val firstSeen = HashMap<String, Long>()
 
+    /** Appels qu'on vient de voir se terminer (le son est revenu à la normale) : clé -> heure. */
+    private val endedAt = HashMap<String, Long>()
+
+    /**
+     * Le téléphone a raccroché (le son repasse en mode normal) : on retire l'appel tout de suite,
+     * sans attendre que l'appli Téléphone retire sa notification.
+     */
+    fun onCallEnded() {
+        val keys = LiveRepository.removeIf { it.kind == LiveKind.Call && !IslandDemo.isDemo(it.key) }
+        val now = System.currentTimeMillis()
+        synchronized(endedAt) {
+            endedAt.values.removeAll { now - it > ENDED_IGNORE_MS }
+            keys.forEach { endedAt[it] = now }
+        }
+        synchronized(firstSeen) { keys.forEach { firstSeen.remove(it) } }
+    }
+
+    private fun justEnded(key: String) = synchronized(endedAt) {
+        endedAt[key]?.let { System.currentTimeMillis() - it < ENDED_IGNORE_MS } == true
+    }
+
     fun onPosted(ctx: Context, sbn: StatusBarNotification) {
         val a = runCatching { read(ctx, sbn) }.getOrNull()
+        // Dernière mise à jour d'un appel déjà raccroché : on ne le fait pas revenir.
+        if (a != null && a.kind == LiveKind.Call && justEnded(a.key)) return
         if (a != null) {
             LiveRepository.put(a)
             a.until?.let { t -> handler.postDelayed({ LiveRepository.expire() }, (t - System.currentTimeMillis()).coerceAtLeast(0) + 500) }
@@ -162,7 +204,10 @@ object LiveReader {
         val progress = if (max > 0) ex.getInt(Notification.EXTRA_PROGRESS).toFloat() / max else -1f
         val base = LiveActivity(sbn.key, LiveKind.Download, pkg, title, text, open = n.contentIntent)
 
-        val isCall = n.category == Notification.CATEGORY_CALL || template.endsWith("\$CallStyle")
+        // WhatsApp, Telegram, Signal… : certaines versions n'indiquent pas « appel » dans leur notification.
+        // On la reconnaît si le son est en mode « communication » (appel internet) ou si le texte parle d'appel.
+        val voip = ongoing && pkg in VOIP && (inCommunication(ctx) || CALL_WORDS.containsMatchIn("$title $text"))
+        val isCall = n.category == Notification.CATEGORY_CALL || template.endsWith("\$CallStyle") || voip
         return when {
             isCall && (ongoing || n.fullScreenIntent != null) ->
                 if (LiveFeature.Calls.isOn(ctx)) call(ctx, sbn, base, chrono) else null
@@ -297,6 +342,8 @@ object LiveReader {
             chronoBase = start,
             answer = if (ringing) answer else null,
             decline = decline,
+            mute = if (ringing) null else actionMatching(n, MUTE),
+            speaker = if (ringing) null else actionMatching(n, SPEAKER),
         )
     }
 

@@ -102,6 +102,7 @@ object MessageReader {
         val appIcon = runCatching { pm.getApplicationIcon(pkg).toSmallBitmap() }.getOrNull()
 
         val hidden = Prefs.hideWhenLocked(ctx) && ctx.getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        val otp = if (hidden) null else Otp.find("$sender $text")
         if (hidden) text = "Nouveau message"
         val withActions = !hidden && LiveFeature.QuickReplies.isOn(ctx)
         when (opts.content) {
@@ -129,6 +130,7 @@ object MessageReader {
             tapOpens = opts.tapOpens,
             quickReply = if (withActions) quickReply(n, rank) else null,
             actions = if (withActions) otherActions(n) else emptyList(),
+            otp = otp,
         )
     }
 
