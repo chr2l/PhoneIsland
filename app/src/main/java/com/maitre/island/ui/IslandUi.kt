@@ -295,7 +295,7 @@ const val BUBBLE_GAP_DP = 6f
 // ---------- Pilule repliée : le trou de la caméra est au centre ----------
 
 /**
- * Touche courte = ouvrir. Appui long puis glisser = déplacer la pilule.
+ * Touche courte = ouvrir. (onDrag/onDragEnd : aperçus seulement ; l'île ne se déplace plus au doigt.)
  * On lit les coordonnées de l'écran (rawX/rawY) car la fenêtre bouge sous le doigt.
  */
 @OptIn(ExperimentalComposeUiApi::class)

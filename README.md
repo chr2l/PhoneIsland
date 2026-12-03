@@ -6,7 +6,7 @@ Une pilule noire qui entoure la caméra frontale et s'ouvre en panneau, comme su
 
 | Fonction | Comment |
 |---|---|
-| **Pilule autour de la caméra** | Overlay d'un service d'accessibilité (`TYPE_ACCESSIBILITY_OVERLAY`). Se place **toute seule** sur la caméra grâce à l'encoche déclarée par le téléphone (`DisplayCutout`, tous modèles), sinon au milieu de la barre d'état. Retouche : appui long + glisser sur la pilule, ou curseurs gauche/droite, haut/bas, taille (bouton pour revenir à l'automatique). |
+| **Pilule autour de la caméra** | Overlay d'un service d'accessibilité (`TYPE_ACCESSIBILITY_OVERLAY`). Se place **toute seule** sur la caméra grâce à l'encoche déclarée par le téléphone (`DisplayCutout`, tous modèles), sinon au milieu de la barre d'état. Retouche (dans l'appli seulement) : curseurs gauche/droite, haut/bas, taille (bouton pour revenir à l'automatique). |
 | **Média** | Pochette + égaliseur animé dans la pilule. Touche : panneau avec titre, artiste, barre de progression (déplaçable), précédent / lecture-pause / suivant. Touche la pochette pour ouvrir l'appli (Spotify, YouTube, Deezer…). |
 | **Aperçu des messages** | Un message arrive (SMS, WhatsApp, Messenger, Gmail, Instagram, Telegram, Signal…) : l'île s'élargit 6 s avec la photo du contact, l'icône de l'appli, l'expéditeur et le début du texte. Touche pour ouvrir la conversation. Chaque appli s'active ou se désactive dans l'écran de l'appli (section 5). Texte masqué si le téléphone est verrouillé (réglable). Respecte « Ne pas déranger ». |
 | **Activités en direct** | Appel entrant (Décrocher / Refuser) puis durée de l'appel, minuteur et chrono de l'Horloge, alarme qui sonne (Répéter / Arrêter), navigation Maps / Waze (direction + distance), Uber / Deliveroo / Bolt (temps d'arrivée), téléchargements (progression), séance de muscu Hevy / Strong… (exercice, durée, repos), Claude / ChatGPT / Gemini (réponse en cours ou prête), drives Leclerc / Carrefour / Auchan… (statut, créneau de retrait), commandes Burger King / McDo…, paiements PayPal / Bitstack / Blip…, sauvegarde photos Immich / Google Photos…, Roole / Coyote en navigation. Actions rapides sous les messages (Gmail, Instagram, Messenger, WhatsApp…) : réponses en un geste, J'aime, Archiver, Marquer comme lu. Lu depuis les notifications. Petites animations : charge (batterie + %), écouteurs Bluetooth (nom + batterie), mode silencieux / vibreur. Un interrupteur par activité (section 6). |
@@ -19,7 +19,7 @@ Une pilule noire qui entoure la caméra frontale et s'ouvre en panneau, comme su
    - active le **service d'accessibilité** ;
    - autorise l'**accès aux notifications** ;
    - si Android affiche « Paramètre restreint » : Infos de l'appli → ⋮ → *Autoriser les paramètres restreints*, puis recommence ;
-   - si la pilule est un peu décalée : appui long dessus puis glisser, ou curseurs dans l'appli.
+   - si la pilule est un peu décalée : curseurs dans l'appli (onglet « L'île »).
 3. **Mises à jour** : bouton « Mettre à jour » en haut de l'appli (la première fois, autorise Island à installer des applis).
 4. Nothing OS peut tuer les services en arrière-plan : Paramètres → Batterie → Island → *Aucune restriction*.
 

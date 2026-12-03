@@ -480,7 +480,7 @@ private fun DonePage(a11y: Boolean, notif: Boolean) {
         Text(
             "• Touche l'île : elle s'ouvre (musique, appel, minuteur…)\n" +
                 "• Touche à côté : elle se replie\n" +
-                "• Appui long puis glisser : la déplacer\n" +
+                "• Pour la déplacer : appli, onglet « L'île », curseurs\n" +
                 "• Un message arrive : elle s'élargit quelques secondes",
             color = GuideMuted, fontSize = 14.sp,
         )
