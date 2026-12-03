@@ -33,7 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
-import com.maitre.island.ADJUST_MAX_DP
 import com.maitre.island.Prefs
 import com.maitre.island.demo.IslandDemo
 import com.maitre.island.live.CallAudio
@@ -74,7 +73,7 @@ import kotlin.math.roundToInt
  * (TYPE_ACCESSIBILITY_OVERLAY, y compris sur la zone caméra).
  *
  * Position : centrée automatiquement sur la caméra (voir CameraSpot), puis retouchée par
- * l'utilisateur (curseurs dans l'appli, ou appui long + glisser sur la pilule).
+ * l'utilisateur, seulement depuis l'appli (curseurs de l'onglet « L'île »).
  */
 class IslandService : AccessibilityService() {
 
@@ -116,9 +115,6 @@ class IslandService : AccessibilityService() {
     /** Largeur (px) de la zone tactile de la pilule seule ; au-delà, c'est la bulle. */
     private var pillTouchW = 0f
     private val bubbleShown = MutableStateFlow(false)
-
-    private var dragDx = 0f
-    private var dragDy = 0f
 
     /** Une appli a masqué la barre d'état (vidéo, photo en plein écran, jeu…). */
     private val statusBarHidden = MutableStateFlow(false)
@@ -270,8 +266,8 @@ class IslandService : AccessibilityService() {
                         onOpenMessage = ::openMessage,
                         onModeChange = ::changeMode,
                         onOpenApp = ::openApp,
-                        onDrag = ::dragBy,
-                        onDragEnd = ::endDrag,
+                        onDrag = { _, _ -> },
+                        onDragEnd = {},
                         live = live,
                         alert = alert,
                         onLiveTap = ::onLiveTap,
@@ -349,14 +345,14 @@ class IslandService : AccessibilityService() {
 
     /**
      * Touche courte = ouvrir l'appli (gestes iPhone) ou la grande vue.
-     * Appui long (vibration) puis lâcher = grande vue ; appui long puis glisser = déplacer l'île.
+     * Appui long (vibration) puis lâcher = grande vue. L'île ne se déplace jamais au doigt :
+     * sa position se règle seulement dans l'appli.
      * Glisser vite à gauche / à droite (sans appui long) = passer à l'activité suivante / précédente.
      */
     private inner class PillTouch : View.OnTouchListener {
         private var startX = 0f
         private var startY = 0f
-        private var dragging = false
-        private var moved = false
+        private var held = false
         private var cancelled = false
         private var swiped = false
         private var inBubble = false
@@ -368,23 +364,19 @@ class IslandService : AccessibilityService() {
                 MotionEvent.ACTION_DOWN -> {
                     startX = ev.rawX
                     startY = ev.rawY
-                    dragging = false
-                    moved = false
+                    held = false
                     cancelled = false
                     swiped = false
                     inBubble = bubbleShown.value && ev.x > pillTouchW
                     longPress = Runnable {
-                        dragging = true
+                        held = true
                         v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                     }.also { v.postDelayed(it, ViewConfiguration.getLongPressTimeout().toLong()) }
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = ev.rawX - startX
                     val dy = ev.rawY - startY
-                    if (dragging) {
-                        if (!moved && hypot(dx, dy) > slop) moved = true
-                        if (moved) dragBy(dx, dy)
-                    } else {
+                    if (!held) {
                         if (hypot(dx, dy) > slop) {
                             cancelled = true
                             longPress?.let(v::removeCallbacks)
@@ -401,13 +393,12 @@ class IslandService : AccessibilityService() {
                     longPress?.let(v::removeCallbacks)
                     val up = ev.actionMasked == MotionEvent.ACTION_UP
                     when {
-                        dragging && moved -> endDrag()
-                        inBubble && dragging -> if (up) onBubble(expand = true)
+                        inBubble && held -> if (up) onBubble(expand = true)
                         inBubble && !cancelled && up -> onBubble(expand = !Prefs.iphoneGestures.value)
-                        dragging -> if (up) expandPill()
+                        held -> if (up) expandPill()
                         !cancelled && up -> onPillTap()
                     }
-                    dragging = false
+                    held = false
                 }
             }
             return true
@@ -550,8 +541,8 @@ class IslandService : AccessibilityService() {
         islandParams.height = h.roundToInt()
         // Centre de la pilule (repliée) depuis le haut de notre fenêtre.
         val pillCenter = (PILL_PADDING_DP + ph / 2f * adj.scale) * d
-        islandParams.x = (spot.centerX - w / 2f + adj.xDp * d + dragDx).roundToInt()
-        islandParams.y = (spot.centerY - pillCenter + adj.yDp * d + dragDy).roundToInt()
+        islandParams.x = (spot.centerX - w / 2f + adj.xDp * d).roundToInt()
+        islandParams.y = (spot.centerY - pillCenter + adj.yDp * d).roundToInt()
         // Zone tactile = la pilule repliée (largeur max), centrée au même endroit.
         val tw = (Prefs.style.value.wideWidthDp * adj.scale + 2 * PILL_PADDING_DP) * d
         val th = (ph * adj.scale + 2 * PILL_PADDING_DP) * d
@@ -560,7 +551,7 @@ class IslandService : AccessibilityService() {
         val extra = if (bubbleShown.value) (BUBBLE_GAP_DP + ph) * adj.scale * d else 0f
         touchParams.width = (tw + extra).roundToInt()
         touchParams.height = th.roundToInt()
-        touchParams.x = (spot.centerX - tw / 2f + adj.xDp * d + dragDx).roundToInt()
+        touchParams.x = (spot.centerX - tw / 2f + adj.xDp * d).roundToInt()
         touchParams.y = islandParams.y
         // Île ouverte : le contenu commence sous le trou de la caméra (+ 4 dp de marge).
         // Bas du trou, en dp depuis le haut de l'île (si l'île a été descendue, la caméra est plus haut).
@@ -585,27 +576,6 @@ class IslandService : AccessibilityService() {
     }
 
     private fun Int.withFlag(flag: Int, on: Boolean) = if (on) this or flag else this and flag.inv()
-
-    /** Appui long + glisser sur la pilule : dx/dy = déplacement total du doigt depuis le début. */
-    private fun dragBy(dx: Float, dy: Float) {
-        dragDx = dx
-        dragDy = dy
-        placeIsland()
-    }
-
-    /** Doigt levé : on garde la nouvelle position. */
-    private fun endDrag() {
-        val density = resources.displayMetrics.density
-        val adj = Prefs.adjust.value
-        val moved = adj.copy(
-            xDp = (adj.xDp + dragDx / density).roundToInt().coerceIn(-ADJUST_MAX_DP, ADJUST_MAX_DP),
-            yDp = (adj.yDp + dragDy / density).roundToInt().coerceIn(-ADJUST_MAX_DP, ADJUST_MAX_DP),
-        )
-        dragDx = 0f
-        dragDy = 0f
-        Prefs.setAdjust(this, moved)
-        placeIsland()
-    }
 
     /** Vidéo ou média en plein écran (ou téléphone en paysage) : l'île se cache. */
     private fun watchFullscreen() {

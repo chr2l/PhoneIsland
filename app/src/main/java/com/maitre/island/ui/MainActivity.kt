@@ -342,7 +342,7 @@ private fun HomeTab(tick: Int, a11y: Boolean, notif: Boolean, onGuide: () -> Uni
             "• Touche l'île : contrôles de la musique en cours\n" +
                 "• Un message arrive : l'île s'élargit quelques secondes. Touche-la pour ouvrir la conversation\n" +
                 "• Appel, minuteur, Maps, Uber… : visibles dans l'île. Touche-la pour les détails\n" +
-                "• Appui long puis glisser : déplacer l'île\n" +
+                "• Position de l'île : onglet « L'île », curseurs\n" +
                 "• Touche à côté : l'île se replie",
             color = Muted, fontSize = 14.sp,
         )
@@ -462,7 +462,7 @@ private fun PositionSection(tick: Int) {
             color = Muted, fontSize = 11.sp,
         )
         Text(
-            "Un peu décalée ? Maintiens ton doigt sur l'île puis fais-la glisser, ou utilise les curseurs.",
+            "Un peu décalée ? Règle-la avec les curseurs ci-dessous. On ne peut plus la déplacer au doigt.",
             color = Muted, fontSize = 14.sp,
         )
         AdjustSlider("Gauche / droite", adjust.xDp, -ADJUST_MAX_DP..ADJUST_MAX_DP, "dp") {
@@ -492,9 +492,8 @@ private fun PositionSection(tick: Int) {
             Prefs.setIphoneGestures(ctx, it)
         }
         Text(
-            if (iphone) "Toucher la pilule ouvre l'appli (Maps, Spotify…). Appui long : la grande vue avec les boutons. " +
-                "Appui long puis glisser : déplacer l'île."
-            else "Toucher la pilule ouvre la grande vue. Appui long puis glisser : déplacer l'île.",
+            if (iphone) "Toucher la pilule ouvre l'appli (Maps, Spotify…). Appui long : la grande vue avec les boutons."
+            else "Toucher la pilule ouvre la grande vue. Appui long : la grande vue aussi.",
             color = Muted, fontSize = 13.sp,
         )
     }
