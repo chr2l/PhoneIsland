@@ -128,7 +128,7 @@ private val STATIC_HITS = listOf(
     tab(Tab.Settings, "Historique des notifications", "Historique des notifications", "anciennes effacees retrouver"),
     tab(Tab.Settings, "Sauvegarder les réglages", "Sauvegarder / restaurer les réglages", "backup fichier export import"),
     tab(Tab.Settings, "Réglage bloqué (« paramètre restreint ») ?", "Paramètre restreint bloqué", "autoriser infos appli"),
-    tab(Tab.Settings, "À propos", "À propos, licence", "gpl confidentialite"),
+    tab(Tab.Settings, "À propos", "À propos, licence", "agpl gpl confidentialite"),
 )
 
 /** Tous les résultats possibles : réglages fixes + une entrée par messagerie et par activité. */

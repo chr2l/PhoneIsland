@@ -82,4 +82,4 @@ app/src/main/java/com/maitre/island/
 
 ## Licence
 
-GPL v3 : tu peux utiliser, modifier et partager ce code, à condition que toute version modifiée publiée reste sous GPL v3 avec son code source. Texte complet dans [LICENSE](LICENSE).
+AGPL v3 : tu peux utiliser, modifier et partager ce code, à condition que toute version modifiée publiée reste sous AGPL v3 avec son code source. Cela vaut aussi si une version modifiée est proposée à d'autres via un réseau (serveur, service en ligne) : son code source doit alors leur être fourni. Texte complet dans [LICENSE](LICENSE).

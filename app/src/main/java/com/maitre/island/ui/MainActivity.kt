@@ -403,7 +403,7 @@ private fun SettingsTab(tick: Int, onGuide: () -> Unit) {
     RestrictedHelp()
     Section("À propos") {
         Text(
-            "Island est une appli libre (licence GPL v3). Tes messages et notifications " +
+            "Island est une appli libre (licence AGPL v3). Tes messages et notifications " +
                 "ne sont envoyés nulle part : tout reste sur ton téléphone.",
             color = Muted, fontSize = 14.sp,
         )
